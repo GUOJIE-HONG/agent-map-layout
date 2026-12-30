@@ -181,6 +181,41 @@ export function trackingSnapshot(state, terminals, now) {
   return { sessions, agents, activities, tools, status }
 }
 
+// Validate persisted records at the file boundary and project only the
+// fields used by the map. One bad tool must not take down the other one.
+const time = value => Number.isSafeInteger(value) && value >= 0
+const optional = check => value => value === undefined || check(value)
+const nullableID = value => value === null || identifier(value)
+const activityKind = value => ['read', 'write', 'search', 'execute'].includes(value)
+
+function fields(input, schema) {
+  const value = {}
+  for (const [key, valid] of Object.entries(schema)) {
+    if (!valid(input[key])) throw new Error()
+    if (input[key] !== undefined) value[key] = input[key]
+  }
+  return value
+}
+
+const childFields = {
+  id: identifier, started: time, at: time, parent: optional(nullableID), role: optional(identifier),
+  task: optional(v => typeof v === 'string' && v.length <= 128),
+  status: v => ['working', 'blocked', 'idle'].includes(v),
+  delegatedAt: optional(time), stoppedAt: optional(time), removedAt: optional(time),
+  lastActivity: optional(activityKind),
+}
+const activityFields = { id: nullableID, at: time, kind: activityKind, call: nullableID }
+
+function parseSession(input) {
+  const session = fields(input, {
+    address: v => typeof v === 'string' && /^t[a-z0-9]+$/.test(v),
+    created: time, pid: v => time(v) && v > 0, started: time, session: nullableID,
+  })
+  session.children = input.children.map(child => fields(child, childFields))
+  session.activities = input.activities.map(activity => fields(activity, activityFields))
+  return session
+}
+
 export async function readTracking(read) {
   const state = {}
   for (const tool of ['codex', 'claude']) {
@@ -188,11 +223,8 @@ export async function readTracking(read) {
       const text = await read(tool)
       if (text === null) continue
       const feed = JSON.parse(text)
-      if (!Array.isArray(feed.sessions) || !feed.sessions.every(s =>
-        identifier(s.address) && Number.isSafeInteger(s.created) && Number.isSafeInteger(s.pid) &&
-        Array.isArray(s.children) && s.children.every(c => identifier(c.id) && Number.isFinite(c.at)) &&
-        Array.isArray(s.activities) && s.activities.every(a => Number.isFinite(a.at)))) throw new Error()
-      state[tool] = feed
+      state[tool] = fields(feed, { error: optional(v => typeof v === 'boolean') })
+      state[tool].sessions = feed.sessions.map(parseSession)
     } catch {
       state[tool] = { error: true }
     }

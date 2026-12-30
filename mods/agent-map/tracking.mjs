@@ -32,13 +32,18 @@ function configure(enable) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error()
   if (value.hooks === undefined) value.hooks = {}
   if (!value.hooks || typeof value.hooks !== 'object' || Array.isArray(value.hooks)) throw new Error()
+  const valid = h => typeof h?.type === 'string' && h.type.trim() &&
+    (h.type !== 'command' || (typeof h.command === 'string' && h.command.trim()))
+  for (const groups of Object.values(value.hooks)) {
+    if (!Array.isArray(groups) || !groups.every(g => Array.isArray(g?.hooks) &&
+      (g.matcher === undefined || typeof g.matcher === 'string') && g.hooks.every(valid))) throw new Error()
+  }
   let changed = enable
   for (const name of events) {
     const groups = value.hooks[name] ?? []
-    if (!Array.isArray(groups) || groups.some(g => !Array.isArray(g.hooks))) throw new Error()
     const kept = []
     for (const group of groups) {
-      const hooks = group.hooks.filter(h => !(h.type === 'command' && h.command?.startsWith("exec '") && h.command.endsWith(suffix)))
+      const hooks = group.hooks.filter(h => !(h.type === 'command' && h.command === command))
       if (hooks.length !== group.hooks.length) changed = true
       if (hooks.length || !group.hooks.length) kept.push({ ...group, hooks })
     }
@@ -84,12 +89,33 @@ function receive() {
     const processInfo = execFileSync('/bin/ps', ['-p', String(process.ppid), '-o', 'pgid=,comm='], opts)
     const [, pid, name] = processInfo.trim().match(/^(\d+)\s+(.+)$/)
     if (basename(name) !== tool) return
-    terminal = JSON.parse(execFileSync('hc', ['get', '--json', address], {
-      ...opts, env: { ...process.env, HC_SOCKET: socket },
-    }))
-    if (terminal.address !== address || terminal.state !== 'live') return
-    terminal.foreground = { pid: Number(pid) }
-    terminal.program = { key: tool }
+    const lookup = id => {
+      const entry = JSON.parse(execFileSync('hc', ['get', '--json', id], {
+        ...opts, env: { ...process.env, HC_SOCKET: socket },
+      }))
+      if (entry.address === id && entry.state === 'live') return entry
+    }
+    for (;;) {
+      terminal = lookup(address)
+      if (!terminal) return
+      // hc get exposes foreground.name; the App SDK exposes program.key.
+      const key = terminal.program?.key ?? terminal.foreground?.name
+      const group = terminal.foreground?.pid ?? terminal.pid
+      if (group === Number(pid) && !terminal.program?.shell && (!key || key === tool)) {
+        terminal.program ??= { key: tool }
+        break
+      }
+      if (['codex', 'claude'].includes(key) || Date.now() - at >= 650) return
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 60)
+    }
+    const seen = new Set([address])
+    let source = terminal
+    while (!source.labels?.['herdr.space']) {
+      if (!/^t[a-z0-9]+$/.test(source.parent) || seen.has(source.parent) || Date.now() - at > 800) return
+      seen.add(source.parent)
+      source = lookup(source.parent)
+      if (!source) return
+    }
     hook = JSON.parse(readFileSync(0, 'utf8'))
     if (!events.includes(hook.hook_event_name)) return
   } catch {

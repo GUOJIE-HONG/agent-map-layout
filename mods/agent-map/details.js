@@ -43,7 +43,7 @@ export function detailsPanel(details, panel, width, height, close) {
     card.child(div().id('go-to-owner').h(small ? 30 : 36).flex_none().rounded(7).bg(colors.surface)
       .border(1).border_color(colors.input).flex().items_center().justify_center()
       .text_size(small ? 13 : 15).text_color(colors.accent).cursor_pointer().hover(s => s.bg(colors.hover))
-      .accessibility_label('前往主代理').on_click(() => openSession(details.owner)).child('前往主代理 ↗'))
+      .accessibility_label('前往主代理').on_click((_, cx) => openSession(details.owner, cx)).child('前往主代理 ↗'))
   }
   return card
 }

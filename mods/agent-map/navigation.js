@@ -1,6 +1,6 @@
 import { agents, closeOverlay, focused, machines, notify, openOverlay, run, spaces, terminals } from 'herdr'
 import { appHome, checking, exec, home, readTextFile, shared, window } from 'herdr'
-import { tracking as readActivity } from './tracking-feed.js'
+import { TrackingFeed, tracking as readActivity } from './tracking-feed.js'
 import { buildMap } from './graph.js'
 import { SessionRoute } from './session.js'
 import { UsageFeed } from './usage-feed.js'
@@ -14,19 +14,20 @@ let lastAttempt = 0
 export function startNavigation(cx) {
   if (route) closeBar(route)
   route = new SessionRoute()
+  route.feed = new TrackingFeed()
   route.usage = new UsageFeed({ appHome, checking, exec, home, readTextFile, shared, window })
   route.usage.tried = lastAttempt
   route.stopUsage = route.usage.watch(cx)
   return route
 }
 
-export function snapshot() {
+export function snapshot(owner = route) {
   const live = terminals()
   const now = Date.now()
-  const tracking = readActivity(live, now)
+  const tracking = readActivity(live, now, owner?.feed)
   const map = buildMap({ spaces: spaces(), agents: agents(), terminals: live, tracking, now })
   const data = { map, tracking, terminals: live, machines: machines(), now }
-  return route ? route.observe(data) : data
+  return owner ? owner.observe(data) : data
 }
 
 function warn(warning) {
@@ -40,12 +41,32 @@ function dismiss() {
 }
 
 // Both node clicks and explicit notification actions supply the original node.
-export function openSession(target, onUnavailable) {
+export function openSession(target, cx, onUnavailable, done) {
+  if (!route) return false
+  const owner = route
+  const intent = owner.intent = {}
+  if (!target.session && !target.key) return activate(target, onUnavailable, cx)
+  const source = owner.overlay
+  const selected = owner.details?.target
+  owner.feed.verifying = intent
+  cx.spawn(async cx => {
+    const fresh = await owner.feed.refresh()
+    if (owner.feed.verifying === intent) owner.feed.verifying = null
+    if (owner !== route || intent !== owner.intent || owner.overlay !== source) return
+    if (selected && selected.generation !== owner.details?.target.generation) return
+    const opened = fresh && activate(target, onUnavailable, cx)
+    done?.(opened)
+    cx.notify()
+  })
+  return false
+}
+
+function activate(target, onUnavailable, cx) {
   if (!route) return false
   const { session, details, space, warning } = route.open(target, snapshot())
   if (warning) {
     // Restore a focused notification's source before drawing the warning above it.
-    onUnavailable?.()
+    onUnavailable?.(cx)
     warn(warning)
     return false
   }
@@ -77,6 +98,7 @@ export function openSession(target, onUnavailable) {
 }
 
 function showMap({ space, warning, reveal }) {
+  route.intent = null
   route.returning = { reveal }
   dismiss()
   if (space && !space.active) run('space.select', { id: space.id })

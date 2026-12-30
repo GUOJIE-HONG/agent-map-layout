@@ -82,7 +82,7 @@ export class WorkspaceDialog {
     if (target && (tool === 'terminal' || target.program === tool ||
       (tool === 'claude' && target.program === 'claude-code'))) {
       closeOverlay(this.overlay)
-      openSession(target)
+      openSession(target, cx)
     } else if (Date.now() < deadline) {
       // The command may finish before the layout or the agent is published.
       cx.timer.after(80, cx => this.enter(cx, tool, created, deadline))

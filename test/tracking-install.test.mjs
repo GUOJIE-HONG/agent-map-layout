@@ -90,3 +90,57 @@ test('未安裝時移除不改動任何設定，追蹤鎖正被占用時保留�
   assert.equal(readFileSync(config.claude, 'utf8'), before)
   assert.equal(readFileSync(lock, 'utf8'), 'occupied')
 })
+
+test('自訂 matcher 的包裝指令即使與追蹤指令同尾碼，重裝及移除均保留', t => {
+  const { config, run } = setup(t)
+  run('enable', 'codex')
+  const command = JSON.parse(readFileSync(config.codex)).hooks.PreToolUse[0].hooks[0].command
+  const audit = { matcher: 'Read', hooks: [{ type: 'command', command: command.replace(/^exec '[^']+'/, "exec '/example/audit' --trace") }] }
+  const original = { hooks: { PreToolUse: [audit] } }
+  writeFileSync(config.codex, JSON.stringify(original))
+  run('enable', 'codex')
+  run('disable', 'codex')
+  assert.deepEqual(JSON.parse(readFileSync(config.codex)), original)
+})
+
+test('拒絕明確為 null 的事件、異常群組或缺少內容的指令，保留原設定', t => {
+  const { config, run } = setup(t)
+  for (const groups of [null, [null], [{ hooks: [null] }], [{ hooks: [{ type: 'command' }] }],
+    [{ hooks: [{ type: 'command', command: 7 }] }], [{ hooks: [{ command: 'echo example' }] }]]) {
+    const text = JSON.stringify({ hooks: { PreToolUse: groups } })
+    writeFileSync(config.codex, text)
+    assert.throws(() => run('enable', 'codex'))
+    assert.equal(readFileSync(config.codex, 'utf8'), text)
+  }
+})
+
+test('收集前核對本機工作區、前景工具與 PID，背景 CLI 不得覆蓋原工作', t => {
+  const { home, env, run } = setup(t)
+  run('enable', 'codex')
+  const probe = join(home, 'probe.mjs')
+  writeFileSync(probe, `import childProcess from 'node:child_process'
+import { syncBuiltinESMExports } from 'node:module'
+childProcess.execFileSync = (file, args) => {
+  if (file === '/bin/ps') return process.env.GROUP + ' /example/codex'
+  if (file === 'hc') return JSON.stringify(JSON.parse(process.env.TERMINALS)[args[2]])
+  throw new Error('unexpected process')
+}
+syncBuiltinESMExports()`)
+  const term = { address: 't1', created_ms: 100, state: 'live', foreground: { pid: 42 },
+    labels: { 'herdr.space': 'demo' }, program: { key: 'codex' } }
+  const collect = (terminal, group, agent_id) => {
+    execFileSync(process.execPath, ['--import', probe, join(home, 'mods/agent-map/tracking.mjs'), 'hook', 'codex'], {
+      env: { ...env, HC_TERMINAL_ID: 't1', HC_TERMINAL_SOCKET: 'fixture', GROUP: String(group),
+        TERMINALS: JSON.stringify({ t1: terminal, t2: { ...term, address: 't2' } }) },
+      input: JSON.stringify({ hook_event_name: 'SubagentStart', session_id: 'example', agent_id }),
+    })
+    return readFileSync(join(home, 'agent-map-tracking/codex.json'), 'utf8')
+  }
+  const initial = collect(term, 42, 'active')
+  assert.match(initial, /active/)
+  assert.equal(collect(term, 90, 'background'), initial)
+  assert.equal(collect({ ...term, labels: {} }, 42, 'outside'), initial)
+  assert.equal(collect({ ...term, program: { key: 'claude' } }, 42, 'wrong'), initial)
+  assert.match(collect({ ...term, labels: {}, parent: 't2' }, 42, 'nested'), /nested/)
+  assert.match(collect({ ...term, program: undefined, foreground: { pid: 42, name: 'codex' } }, 42, 'native'), /native/)
+})

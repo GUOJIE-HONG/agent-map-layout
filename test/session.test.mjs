@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { buildMap } from '../mods/agent-map/graph.js'
+import { Alerts } from '../mods/agent-map/alerts.js'
 import { SessionRoute } from '../mods/agent-map/session.js'
 
 const spaces = [{ id: 'demo', name: 'Atlas', active: true }, { id: 'lab/demo', name: 'Studio', machine: 'lab' }]
@@ -260,4 +261,19 @@ test('從 Terminal 返回時保留原選取，不播放從其他代理返回的�
   const back = route.back(start)
   assert.equal(back.view.selected.address, agent.address)
   assert.equal(back.reveal, undefined)
+})
+
+test('原節點與通知在前景程序無法確認時不可開啟，換 PID 後仍不得交給新工作', () => {
+  const route = new SessionRoute()
+  const alerts = new Alerts()
+  const read = pid => route.observe(live({ ...child, foreground: pid && { pid } }))
+  alerts.update([], 0)
+  const first = read(42)
+  const target = first.map[0].nodes.find(n => n.address === 't3')
+  const notice = alerts.update([{ ...first.map[0], nodes: [target] }], 1)
+  assert.ok(route.open(target, read()).warning)
+  const replacement = read(72)
+  assert.ok(route.open(target, replacement).warning)
+  assert.ok(route.open(alerts.act(notice, 'open', 3), replacement).warning)
+  assert.equal(route.session, undefined)
 })

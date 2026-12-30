@@ -213,3 +213,28 @@ test('同工具下次回報時一併清掉其他工作階段已退場的子代�
   assert.doesNotMatch(JSON.stringify(state), /"id":"a"|"kind":"read"/)
   assert.deepEqual(trackingSnapshot(state, [claude], 6500).agents.map(a => a.id), ['b'])
 })
+
+test('追蹤檔的任務、活動、狀態或關係欄位損壞只停用該來源，不傳遞未知欄位', async () => {
+  const { readTracking } = await import('../mods/agent-map/tracking.js')
+  const state = {}
+  recordHook(state, 'codex', codex, start, 1000)
+  recordHook(state, 'claude', claude, { ...start, hook_event_name: 'PreToolUse', tool_name: 'Read' }, 1100)
+  const read = async feed => trackingSnapshot(await readTracking(async name =>
+    JSON.stringify(name === 'codex' ? state.codex : feed)), [codex, claude], 1400)
+  for (const change of [
+    child => { child.task = {} }, child => { child.role = 3 }, child => { child.status = 'PRIVATE' },
+    child => { child.parent = [] }, child => { child.stoppedAt = '5' }, child => { child.lastActivity = 'private' },
+    (_, s) => { s.session = {} }, (_, s) => { s.activities[0].kind = 'bad' },
+  ]) {
+    const feed = structuredClone(state.claude)
+    change(feed.sessions[0].children[0], feed.sessions[0])
+    const live = await read(feed)
+    assert.deepEqual(live.tools, { codex: 'ok', claude: 'error' })
+    assert.deepEqual(live.agents.map(a => a.tool), ['codex'])
+  }
+  state.claude.sessions[0].children[0].private = 'PRIVATE'
+  state.claude.sessions[0].activities[0].command = 'PRIVATE'
+  const live = await read(state.claude)
+  assert.equal(live.agents.length, 2)
+  assert.doesNotMatch(JSON.stringify(live), /PRIVATE/)
+})

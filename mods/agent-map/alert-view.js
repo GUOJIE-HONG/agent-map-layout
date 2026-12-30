@@ -24,17 +24,17 @@ export class AlertBar {
     return this.open.is_focused() || this.dismiss.is_focused()
   }
 
-  restoreFocus() {
+  restoreFocus(cx) {
     // Dismissing a focused control leaves Herdr's dialog frame holding
     // the keyboard. Reattach its exact terminal, never the model pane.
-    if (route?.session) openSession(route.session)
+    if (route?.session) openSession(route.session, cx)
     else run('agent-map.resume')
   }
 
   render(root, { map, tracking }, width, cx) {
     const notice = this.alerts.update(map, Date.now(), tracking.loaded)
     if (this.notice && this.notice !== notice) {
-      if (!notice && this.focused()) this.restoreFocus()
+      if (!notice && this.focused()) this.restoreFocus(cx)
       this.stop()
     }
     if (!notice) return root
@@ -49,9 +49,9 @@ export class AlertBar {
       if (this.alerts.current !== notice) return
       const target = this.alerts.act(notice, action, Date.now())
       this.stop()
-      const restore = this.focused() ? () => this.restoreFocus() : undefined
-      if (target) openSession(target, restore)
-      else restore?.()
+      const restore = this.focused() ? cx => this.restoreFocus(cx) : undefined
+      if (target) openSession(target, cx, restore)
+      else restore?.(cx)
       cx.notify()
     }
     const colors = theme()

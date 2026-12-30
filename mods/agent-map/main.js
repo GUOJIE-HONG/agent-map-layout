@@ -6,7 +6,6 @@ import { agentToast, toast } from './toast.js'
 import { bar } from './chrome.js'
 import { viewport } from './projection.js'
 import { scene } from './globe.js'
-import { watchTracking } from './tracking-feed.js'
 import { MapInput } from './gestures.js'
 import { WorkspaceDialog } from './workspace.js'
 import { detailsPanel } from './details.js'
@@ -19,8 +18,10 @@ export default class AgentMap extends View {
     }
     if (props()?.part === 'bar') {
       this.overlay = props().overlay
-      this.stopTracking = watchTracking(cx, !this.overlay)
       this.navigation = this.overlay ? route : startNavigation(cx)
+      this.stopTracking = this.overlay
+        ? this.navigation?.feed.subscribe(cx, () => true)
+        : this.navigation.feed.watch(cx)
       if (this.overlay) this.stopUsage = this.navigation?.usage.watch(cx, this.overlay)
       if (this.navigation) this.alertBar = new AlertBar(this.navigation, cx)
       if (this.overlay) return
@@ -34,7 +35,6 @@ export default class AgentMap extends View {
       if (agentToast(this.toast)) closeOverlay(this.toast.overlay)
       return
     }
-    this.stopTracking = watchTracking(cx)
     this.slots = new Map()
     this.input = new MapInput()
     this.keyboard = cx.focus_handle()
@@ -52,7 +52,7 @@ export default class AgentMap extends View {
         }
       })
       cx.timer.every(30000, cx => {
-        if (this.showingWait && window()?.visible) cx.notify()
+        if (this.showingWait && !route?.session && window()?.visible) cx.notify()
       })
     }
   }
@@ -96,13 +96,16 @@ export default class AgentMap extends View {
   enter(point, cx) {
     this.input.cancel()
     if (!point.node.address) {
-      openSession(point.node)
+      openSession(point.node, cx)
       return this.requestFrame(cx)
     }
     this.input.session = true
     const open = cx => {
       this.entering = null
-      this.input.session = openSession(point.node)
+      this.input.session = openSession(point.node, cx, undefined, opened => {
+        this.input.session = opened
+        if (!opened) this.input.zoom = null
+      })
       if (!this.input.session) this.input.zoom = null
       cx.notify()
     }
@@ -189,7 +192,7 @@ export default class AgentMap extends View {
     if (!Number.isFinite(next) || checking()) return
     this.exitTimer = cx.timer.after(Math.max(1, next - now), cx => {
       this.exitAt = undefined
-      if (window()?.visible) cx.notify()
+      if ((!this.input || !route?.session) && window()?.visible) cx.notify()
     })
   }
 
@@ -198,7 +201,13 @@ export default class AgentMap extends View {
     if (this.toast) return agentToast(this.toast) ? div() : toast(this.toast, this)
     this.framePending = false
     const started = Date.now()
-    const live = snapshot()
+    if (this.input && this.feed !== route?.feed) {
+      this.stopTracking?.()
+      this.feed = route?.feed
+      this.stopTracking = this.feed?.subscribe(cx, () => !route?.session)
+    }
+    if (this.input && route?.session) return div()
+    const live = snapshot(this.navigation)
     const { map } = live
     this.scheduleExit(map, started, cx)
     const current = map.find(space => space.active) ?? map[0]

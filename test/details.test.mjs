@@ -19,10 +19,10 @@ function replay() {
   const read = (now, terminals = [host, other], layout = 'ready') => {
     const tracking = trackingSnapshot(state, terminals, now)
     const map = buildMap({ spaces, agents: [], terminals, tracking, now })
-    return route.observe({ map, machines: [{ name: null, layout }], terminals, now })
+    return route.observe({ map, tracking, machines: [{ name: null, layout }], terminals, now })
   }
   emit(1000, { hook_event_name: 'SubagentStart', agent_type: 'Explore' })
-  return { route, emit, read }
+  return { route, emit, read, state }
 }
 
 const child = live => live.map[0].nodes.find(node => node.id === 'a')
@@ -153,4 +153,17 @@ test('兩個同名任務的詳情也能靠代理角色與編號對照圖上的�
   const { details } = route.open(target, first)
   assert.equal(details.name, '檢查登入流程')
   assert.equal(details.role, 'Explore #2')
+})
+
+test('追蹤暫時無法讀取時保留 Herdr 已核實的同程序滿版，舊面板不能改開未確認工作', () => {
+  const { route, read, emit, state } = replay()
+  const first = read(1100)
+  const target = route.open(child(first), first).details.owner
+  assert.equal(route.open(target, first).session.address, 't1')
+  state.codex.error = true
+  assert.equal(route.check(read(1200)).session?.address, 't1')
+  assert.ok(route.open(target, read(1210)).warning)
+  state.codex.error = false
+  emit(1300, { hook_event_name: 'SessionStart', agent_id: undefined, session_id: 'replacement' })
+  assert.ok(route.check(read(1400)).warning)
 })

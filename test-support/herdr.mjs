@@ -38,7 +38,7 @@ export function div() {
 export const image = div
 
 export const pickFolder = async () => host.folder
-export const checking = () => true
+export const checking = () => !host.live
 export const agents = () => []
 export const terminals = () => host.terminals
 export const spaces = () => host.spaces
@@ -46,8 +46,8 @@ export const machines = () => [{ name: null, layout: 'ready' }]
 export const focused = () => null
 export const home = () => '/tmp'
 export const appHome = () => '/tmp/demo'
-export const shared = () => null
-export const readTextFile = async () => null
+export const shared = () => host.live ? 'agent-map' : null
+export const readTextFile = async path => host.read?.(path) ?? null
 export const exec = (...args) => host.exec(...args)
 export const notify = notice => { host.warning = notice.title }
 export const knownAgents = async () => [

@@ -14,9 +14,10 @@ export function sameSession(node, target) {
   return sameAgent(node, target) && node.generation === target.generation
 }
 
-export function selection({ key, address, space, created, program, generation }) {
+export function selection({ key, address, space, created, program, generation, session }) {
   const target = { address, space, created, program, generation }
   if (key) target.key = key
+  if (session) target.session = session
   return target
 }
 
@@ -38,7 +39,8 @@ function resolve(target, { map, terminals, machines }, route) {
       return { space, node: target }
     }
     warning = '找不到原來的終端機，請重新選取。'
-  } else if (!node || terminal.program?.shell) warning = '找不到原來的 agent，請重新選取。'
+  } else if (!node || node.pidMissing || terminal.program?.shell ||
+    (target.session && target.session !== node.session && target !== route.session)) warning = '找不到原來的 agent，請重新選取。'
   return { space, node, warning }
 }
 
@@ -102,8 +104,14 @@ export class SessionRoute {
       for (const node of space.nodes) {
         const key = nodeKey(node)
         const previous = this.generations.get(key)
+        if (!node.pid && previous?.pid && sameAgent(node, previous)) {
+          node.pid = previous.pid
+          node.pidMissing = true
+        }
+        const known = previous?.session ?? previous?.lastSession
         const replaced = (node.pid && previous?.pid && node.pid !== previous.pid) ||
-          (previous?.session && node.session !== previous.session)
+          (known && node.session !== known && (node.session || !node.pid))
+        if (known && !node.session && !replaced && sameAgent(node, previous)) node.lastSession = known
         node.generation = !replaced && sameAgent(node, previous) ? previous.generation : ++this.serial
         if (connected(node.address ?? node.host, live.machines)) next.set(key, node)
       }

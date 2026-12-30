@@ -146,3 +146,32 @@ test('等待工具確認時工作區已改變，不在任何一區啟動代理',
   assert.equal(snapshot().terminals.length, 3)
   assert.match(dialog.render().text(), /工作區已變更/)
 })
+
+test('按下前往主代理時即時複核追蹤檔，不把輪詢前已換工作階段的舊按鈕交給新工作', async t => {
+  const { detailsPanel } = await import('../mods/agent-map/details.js')
+  const { recordHook } = await import('../mods/agent-map/tracking.js')
+  host.spaces = [{ id: 'demo', active: true }]
+  const term = { address: 't1', created_ms: 100, state: 'live', foreground: { pid: 42 },
+    labels: { 'herdr.space': 'demo' }, program: { key: 'codex' } }
+  host.terminals = [term]
+  const state = {}
+  const emit = session_id => recordHook(state, 'codex', term, { hook_event_name: 'SessionStart', session_id }, 1300)
+  recordHook(state, 'codex', term, { hook_event_name: 'SubagentStart', session_id: 's1', agent_id: 'a' }, 1000)
+  host.read = path => path.endsWith('codex.json') ? JSON.stringify(state.codex) : null
+  t.after(() => { delete host.read })
+  const route = startNavigation(cx)
+  host.overlay = host.warning = null
+  host.live = true
+  t.after(() => { delete host.live })
+  const stop = route.feed.watch({ ...cx, timer: { every() { return { cancel() {} } } },
+    spawn(work) { cx.job = work(this) } })
+  t.after(stop)
+  await cx.job
+  const live = snapshot()
+  const { details } = route.open(live.map[0].nodes[1], live)
+  const view = detailsPanel(details, 320, 1280, 820, () => {})
+  emit('s2')
+  await click(view, '前往主代理 ↗')
+  assert.equal(host.overlay, null)
+  assert.match(host.warning, /重新選取/)
+})
