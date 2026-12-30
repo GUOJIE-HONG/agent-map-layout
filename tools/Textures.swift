@@ -1,6 +1,6 @@
 // Optional macOS asset build from the repository root: swift tools/Textures.swift
-// Keep the thousands of decorative glyphs off GPUI's per-frame element tree.
-// All positions, names, links and agent states are rendered live by the mod.
+// Only the background rain and radial lighting are static. GPUI draws the
+// foreground strands from their 3D positions with every change of view.
 import AppKit
 
 var seed = 139
@@ -70,21 +70,24 @@ try draw("sphere", 800, 800) { g in
     halo(400, [color(0x03200d), color(0x001208), color(0x002a0e, 0)], [0, 0.7, 1])
     halo(radius, [color(0x000d06), color(0x001607), color(0x032810), color(0x09491e), color(0x0c552b)],
          [0, 0.75, 0.95, 0.992, 1])
-    for i in 0..<144 {
-        let angle = Double(i) / 144 * 2 * .pi, offset = random(), phase = random() * 18
-        for j in 1..<69 {
-            let a = Double.pi * ((Double(j) + offset) / 70 - 0.5)
-            if random() > cos(a) + 0.23 { continue }
-            let x = sin(angle) * cos(a), y = sin(a), z = cos(angle) * cos(a)
-            let k = 0.991 / (1 - z * 0.125)
-            let v = (Double(j) + phase).truncatingRemainder(dividingBy: 18) / 18
-            if z < 0 && v < 0.74 { continue }
-            glyph(g, x * radius * k, -y * radius * k, (11 + z * 2.1) * k,
-                  z < 0 ? 0 : Int(pow(v, 2.2) * 5.05))
-        }
-    }
     halo(radius, [color(0x000a04, 0.86), color(0x001007, 0.64), color(0x00230d, 0.32), color(0x00d565, 0.05)],
          [0, 0.65, 0.91, 1])
     g.setStrokeColor(color(0x46f583, 0.40))
     g.strokeEllipse(in: CGRect(x: -radius, y: -radius, width: 2 * radius, height: 2 * radius))
+}
+
+// Each tile is a transparent 3 by 3 patch, kept small enough to follow
+// the curve of the globe while sharing a single GPUI image element.
+for variant in 0..<2 {
+    let phases = (0..<3).map { _ in random() * 18 }
+    for step in 0..<6 {
+        try draw("strand-\(variant * 6 + step)", 48, 48) { g in
+            for column in 0..<3 {
+                for row in 0..<3 {
+                    let v = (Double(step * 3 + row) + phases[column]).truncatingRemainder(dividingBy: 18) / 18
+                    glyph(g, Double(column * 16 + 8), Double(40 - row * 16), 14, Int(pow(v, 2.2) * 5.05))
+                }
+            }
+        }
+    }
 }

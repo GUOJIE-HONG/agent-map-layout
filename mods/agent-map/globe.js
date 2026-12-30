@@ -1,6 +1,7 @@
 import { div, image, PathBuilder } from 'gpui-kit'
 import { theme } from 'herdr'
 import { arrange, project } from './projection.js'
+import { surface } from './surface.js'
 import { labels } from './labels.js'
 import { position } from './chrome.js'
 
@@ -59,6 +60,7 @@ function globe(space, frame, slots, controls, direction, press) {
   // GPUI retargets the transition if the next gesture arrives mid-slide.
   const content = div().id('globe-' + space.id).absolute().left(offset).top(0).size_full()
     .opacity(mini ? 0.49 : 1).child(asset('sphere.png', x, y, radius * 800 / 330))
+    .children(surface(frame, view))
   if (!controls.reduced && !controls.preview) {
     content.transition('left', { duration: 245, easing: 'ease-out' }).transition('opacity', 190)
   }

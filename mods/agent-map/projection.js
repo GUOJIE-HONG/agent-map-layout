@@ -54,9 +54,22 @@ export function arrange(nodes, previous = new Map()) {
   return coords
 }
 
+const perspective = 0.16
+
 // All coordinates are logical GPUI pixels relative to the map block.
-export function project(nodes, coords, frame, { yaw = 0, pitch = 0 } = {}) {
+function camera(frame, { yaw = 0, pitch = 0 } = {}) {
   const ca = Math.cos(yaw), sa = Math.sin(yaw), cb = Math.cos(pitch), sb = Math.sin(pitch)
+  return (p, horizon = -Infinity) => {
+    const u = p.x * ca + p.z * sa, t = p.z * ca - p.x * sa
+    const v = p.y * cb + t * sb, z = t * cb - p.y * sb
+    if (z < horizon) return
+    const scale = frame.radius / (1 - z * perspective)
+    return { x: frame.x + u * scale, y: frame.y + v * scale, z, scale }
+  }
+}
+
+export function project(nodes, coords, frame, view) {
+  const rotate = camera(frame, view)
   const roots = nodes.filter(n => !n.parent).length
   const { radius } = frame
   const coreSize = clamp(radius * (roots < 3 ? 0.14 : 0.22 / Math.sqrt(roots)), 12, 51)
@@ -65,11 +78,52 @@ export function project(nodes, coords, frame, { yaw = 0, pitch = 0 } = {}) {
     // A row of roots seen edge-on would collapse into a single hit target.
     // Keep that central row facing the viewer as its branches turn in depth.
     if (!node.parent) return { node, x: frame.x + p.x * radius, y: frame.y + p.y * radius, z: 0, r: coreSize }
-    const u = p.x * ca + p.z * sa, t = p.z * ca - p.x * sa
-    const v = p.y * cb + t * sb, z = t * cb - p.y * sb
-    const scale = radius / (1 - z * 0.16)
+    const { x, y, z } = rotate(p)
     const size = radius * 0.063 * (1 + z * 0.75) + (node.status === 'blocked' ? 6 : 0)
     const r = clamp(size, 8, Math.min(32, coreSize * 0.8))
-    return { node, x: frame.x + u * scale, y: frame.y + v * scale, z, r }
+    return { node, x, y, z, r }
   }).sort((a, b) => a.z - b.z)
+}
+
+// Inset the anchors so the outer glyphs of each tile meet the lit rim.
+// The visible hemisphere ends where a camera ray is tangent to the sphere.
+const shell = 0.967 / Math.sqrt(1 + perspective * perspective)
+const horizon = perspective * shell * shell
+
+// Each small three-column strand has a fixed 3D anchor. Six successive
+// tiles form one 18-character cycle (see tools/Textures.swift).
+const spacing = Math.PI / 24
+function meridians() {
+  let seed = 139
+  const random = () => (seed = seed * 16807 % 2147483647) / 2147483647
+  const marks = []
+  for (let i = 0; i < 48; i++) {
+    const angle = i * spacing, offset = (random() - 0.5) * 0.6
+    const phase = Math.floor(random() * 6)
+    for (let row = 1; row < 24; row++) {
+      const latitude = (row + offset - 12) * spacing
+      const ring = shell * Math.cos(latitude)
+      if (random() > ring + 0.08) continue
+      marks.push({
+        x: Math.sin(angle) * ring, y: shell * Math.sin(latitude), z: Math.cos(angle) * ring,
+        id: marks.length, tile: i % 2 * 6 + (row + phase) % 6,
+      })
+    }
+  }
+  return marks
+}
+
+const marks = meridians()
+
+export function projectSurface(frame, view) {
+  const rotate = camera(frame, view)
+  const visible = []
+  for (const mark of marks) {
+    const point = rotate(mark, horizon)
+    if (!point) continue
+    const { x, y, z, scale } = point
+    const size = scale * spacing * (0.6 + z * 0.4)
+    visible.push({ id: mark.id, x, y, z, size, tile: mark.tile })
+  }
+  return visible.sort((a, b) => a.z - b.z)
 }

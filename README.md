@@ -29,4 +29,4 @@ herdr-app check "$PWD/mods/agent-map"
 
 可用 `node install.mjs "$(mktemp -d)"` 試裝到空目錄。Herdr App 的設定目錄由 `HERDR_APP_HOME` 指定，單改這個路徑仍可能連到目前的 herdr-core。請在獨立測試環境驗證操作。
 
-球殼與背景是預先繪製的字流紋理。已附上 PNG，開發時可在 macOS 以 `swift tools/Textures.swift` 重新產生。節點、狀態、標籤與連線由 GPUI 根據現有工作區即時繪製。
+背景字流與球面光影使用隨附的 PNG，開發時可在 macOS 以 `swift tools/Textures.swift` 重新產生。拖曳時，GPUI 會依目前視角重新投影球面字流和分支，並根據工作區即時繪製節點、狀態、標籤與連線。

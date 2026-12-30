@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { MapInput } from '../mods/agent-map/gestures.js'
-import { viewport, arrange, project } from '../mods/agent-map/projection.js'
+import { viewport, arrange, project, projectSurface } from '../mods/agent-map/projection.js'
 
 const frame = viewport(1280, 800)
 function input(initial = 0) {
@@ -268,4 +268,40 @@ test('離開視窗時取消舊拖曳，游標停回背景中的圖譜時也能�
     if (controls.current.id === 'accounts') controls.update(controls.map, frame, { active: false })
   }
   assert.equal(controls.current.id, 'checkout')
+})
+
+test('從球心往右下拖曳，正面的字流和同一方向的分支同步轉向', () => {
+  const controls = input()
+  const branch = { address: 't2', parent: 't1' }
+  const coords = new Map([['t2', { x: 0, y: 0, z: 1 }]])
+  const ink = () => projectSurface(frame, controls.view)
+  const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y)
+  const front = ink().sort((a, b) => distance(a, frame) - distance(b, frame))[0]
+  assert.ok(distance(front, frame) < 20)
+
+  controls.press(frame)
+  controls.move({ x: frame.x + 90, y: frame.y + 75 })
+  const moved = ink().find(glyph => glyph.id === front.id)
+  const [point] = project([branch], coords, frame, controls.view)
+  assert.ok(moved.x > frame.x + 100 && moved.y > frame.y + 80)
+  assert.ok(distance(moved, point) < 25)
+})
+
+test('字流轉到球緣時縮小，轉到背面被遮住，反向拖回會回到原位', () => {
+  const controls = input()
+  const ink = () => projectSurface(frame, controls.view)
+  const front = ink().find(g => Math.hypot(g.x - frame.x, g.y - frame.y) < 20)
+  const locate = () => ink().find(g => g.id === front.id)
+
+  controls.press(frame)
+  controls.move({ x: frame.x + frame.radius * 0.6, y: frame.y })
+  const edge = locate()
+  assert.ok(edge.x > frame.x + frame.radius * 0.9)
+  assert.ok(edge.size < front.size)
+
+  controls.move({ x: frame.x + frame.radius, y: frame.y })
+  assert.equal(locate(), undefined)
+  assert.ok(ink().some(g => Math.hypot(g.x - frame.x, g.y - frame.y) < 20))
+  controls.release(frame)
+  assert.deepEqual(locate(), front)
 })
