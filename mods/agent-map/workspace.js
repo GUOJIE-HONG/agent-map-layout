@@ -1,8 +1,7 @@
 import { div } from 'gpui-kit'
 import { closeOverlay, exec, knownAgents, pickFolder, spaces, theme } from 'herdr'
 import { openSession, route, snapshot } from './navigation.js'
-
-const tools = { codex: 'Codex', claude: 'Claude Code', terminal: 'Terminal' }
+import { toolKey, tools } from './tools.js'
 
 function button(id, label, click) {
   const colors = theme()
@@ -89,8 +88,7 @@ export class WorkspaceDialog {
     const space = live.map.find(s => s.id === created.space)
     const source = tool === 'terminal' ? space?.shells : space?.nodes
     const target = source?.find(t => t.tab === created.tab && t.address === created.terminal)
-    if (target && (tool === 'terminal' || target.program === tool ||
-      (tool === 'claude' && target.program === 'claude-code'))) {
+    if (target && (tool === 'terminal' || toolKey(target.program) === tool)) {
       this.pending = null
       this.timeout?.cancel()
       closeOverlay(this.overlay)

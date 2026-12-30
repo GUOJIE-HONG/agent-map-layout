@@ -1,3 +1,4 @@
+import { toolKey, tools } from './tools.js'
 import { fadeDuration, fadeStart } from './tracking.js'
 
 // Unlisted helpers report completion to their parent, just as in Herdr's Agents panel.
@@ -32,7 +33,7 @@ export function buildMap({ spaces, agents, terminals, tracking, now = Date.now()
     // Herdr can identify a foreground CLI before it sends its first OSC report.
     const session = sessions.get(address)
     const pid = t.foreground?.pid ?? (session ? t.pid : undefined)
-    const cli = pid && ['codex', 'claude'].includes(t.program?.key)
+    const cli = pid && toolKey(t.program?.key)
     const status = t.status ? a?.status ?? helperStates.get(t.status) : cli && 'unknown'
     if (!status) return null
     const parent = t.parent && resolve(t.parent)
@@ -47,7 +48,7 @@ export function buildMap({ spaces, agents, terminals, tracking, now = Date.now()
       name: a?.pane_name || title || t.name || tabName || t.template || app || address,
       created: t.created_ms ?? null, pid,
       app: app || 'Agent',
-      program: t.report?.app || (cli && t.program?.key === 'claude' ? 'claude-code' : t.program?.key) || a?.app || app,
+      program: toolKey(t.report?.app) || t.report?.app || cli || t.program?.key || a?.app || app,
       status, since: a ? a.since : t.status_ms ?? null,
       parent: direct?.address ?? null, relation: direct ? 'delegation' : null,
     }
@@ -71,7 +72,6 @@ export function buildMap({ spaces, agents, terminals, tracking, now = Date.now()
       })
     }
   }
-  const numbers = new Map()
   const internal = new Map()
   // This index resolves links in the current session. The UI key also
   // includes the host process and survives a confirmed ownership upgrade.
@@ -86,14 +86,9 @@ export function buildMap({ spaces, agents, terminals, tracking, now = Date.now()
     const pid = core.get(host)?.foreground?.pid ?? core.get(host)?.pid
     const initialSession = child.initiallyUnowned ? null : child.session
     const key = JSON.stringify([host, created, pid, child.tool, initialSession, child.id])
-    const role = child.role || '子代理'
-    const group = JSON.stringify([child.space, role])
-    const number = (numbers.get(group) ?? 0) + 1
-    numbers.set(group, number)
     internal.set(identity({ ...child, host }, child.id), {
       ...child, key, host, owner, created, pid, kind: 'internal', address: null,
-      app: child.tool === 'claude' ? 'Claude Code' : 'Codex', program: child.tool,
-      name: child.task || role + ' #' + number, number, since: child.at,
+      app: tools[child.tool], program: child.tool, since: child.at,
     })
   }
   // A direct parent can be reported after its child. Resolve only within
@@ -130,5 +125,32 @@ export function buildMap({ spaces, agents, terminals, tracking, now = Date.now()
     const target = node?.space === space && node.tool === tool && node.session === session ? nodeKey(node) : null
     bySpace.get(space)?.trails.push({ target, kind, at })
   }
+  for (const space of map) numberChildren(space)
   return map
+}
+
+export const numberedRole = node => (node.role || '子代理') + ' #' + node.number
+
+// The initial graph and later route snapshots use one numbering rule.
+// Reserve surviving numbers before assigning new ones to avoid renumbering
+// a queued notice when a sibling departs.
+export function numberChildren(space, previous) {
+  const used = new Map()
+  const fresh = []
+  for (const node of [...space.nodes, ...space.departing]) {
+    if (node.kind !== 'internal') continue
+    const old = previous?.get(node.key)
+    if (!old || old.generation !== node.generation || old.role !== node.role) {
+      fresh.push(node)
+      continue
+    }
+    node.number = old.number
+    node.name = node.task || numberedRole(node)
+    used.set(node.role, Math.max(used.get(node.role) ?? 0, node.number))
+  }
+  for (const node of fresh) {
+    node.number = (used.get(node.role) ?? 0) + 1
+    used.set(node.role, node.number)
+    node.name = node.task || numberedRole(node)
+  }
 }

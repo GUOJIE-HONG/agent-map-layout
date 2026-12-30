@@ -1,3 +1,5 @@
+import { toolKey } from './tools.js'
+
 // This reducer is shared by the local hook and the replay tests. Only copy
 // fields needed for the live map. The hook payload itself never crosses to GPUI.
 function identifier(value) {
@@ -8,7 +10,7 @@ function localCLI(terminal, tool) {
   if (!terminal || terminal.state !== 'live' || !/^t[a-z0-9]+$/.test(terminal.address)) return false
   if (!Number.isSafeInteger(terminal.created_ms) || terminal.program?.shell) return false
   const key = terminal.program?.key ?? terminal.report?.app
-  return key === tool
+  return toolKey(key) === tool
 }
 
 const kinds = new Map([

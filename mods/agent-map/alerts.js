@@ -1,4 +1,4 @@
-import { nodeKey } from './graph.js'
+import { nodeKey, numberedRole } from './graph.js'
 
 function identity(node) {
   return JSON.stringify([node.space, nodeKey(node), node.created, node.program, node.pid,
@@ -51,7 +51,7 @@ export class Alerts {
         if (this.blocked && !this.blocked.has(key) && (node.address || this.trackingLoaded)) {
           const action = node.address ? '開啟 session' : '查看詳情'
           let name = node.task && !node.address
-            ? (node.role || '子代理') + ' #' + node.number + ' · ' + node.task
+            ? numberedRole(node) + ' · ' + node.task
             : node.name
           if (node.address && space.nodes.some(n => n !== node && n.name === node.name)) {
             name = node.address + ' · ' + name

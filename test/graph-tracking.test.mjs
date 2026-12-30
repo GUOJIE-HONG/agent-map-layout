@@ -1,8 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { buildMap } from '../mods/agent-map/graph.js'
 import { arrange, project, viewport } from '../mods/agent-map/projection.js'
-import { recordHook, trackingSnapshot } from '../mods/agent-map/tracking.js'
+import { replayTracking } from '../test-support/replay.mjs'
 
 const spaces = [{ id: 'w1', active: true }, { id: 'w2' }]
 const terminal = (address, key = 'codex', space = 'w1') => ({
@@ -15,13 +14,13 @@ const claude = terminal('t2', 'claude')
 const start = (agent_id, agent_type = 'Explore') => ({ hook_event_name: 'SubagentStart', agent_id, agent_type })
 
 function replay(...terminals) {
-  const state = {}
+  const feed = replayTracking(spaces, terminals)
   return {
     emit(t, at, event) {
-      recordHook(state, t.program.key, t, { session_id: 'session-' + t.address, ...event }, at)
+      feed.emit(t, at, { session_id: 'session-' + t.address, ...event })
     },
     read(now, agents = [], live = terminals) {
-      return buildMap({ spaces, terminals: live, agents, tracking: trackingSnapshot(state, live, now), now })
+      return feed.snapshot(now, live, agents).map
     },
   }
 }

@@ -1,8 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { buildMap } from '../mods/agent-map/graph.js'
 import { SessionRoute } from '../mods/agent-map/session.js'
-import { recordHook, trackingSnapshot } from '../mods/agent-map/tracking.js'
+import { replayTracking } from '../test-support/replay.mjs'
 
 const host = {
   address: 't1', created_ms: 100, state: 'live', foreground: { pid: 42 },
@@ -14,16 +13,13 @@ const spaces = [{ id: 'demo', active: true }]
 function replay(key = 'codex') {
   const lead = { ...host, program: { key } }
   const route = new SessionRoute()
-  const state = {}
+  const feed = replayTracking(spaces, [lead, other])
   const emit = (at, event, terminal = lead) =>
-    recordHook(state, key, terminal, { session_id: 'main', agent_id: 'a', ...event }, at)
-  const read = (now, terminals = [lead, other], layout = 'ready') => {
-    const tracking = trackingSnapshot(state, terminals, now)
-    const map = buildMap({ spaces, agents: [], terminals, tracking, now })
-    return route.observe({ map, tracking, machines: [{ name: null, layout }], terminals, now })
-  }
+    feed.emit(terminal, at, { session_id: 'main', agent_id: 'a', ...event })
+  const read = (now, terminals, layout = 'ready') =>
+    route.observe({ ...feed.snapshot(now, terminals), machines: [{ name: null, layout }] })
   emit(1000, { hook_event_name: 'SubagentStart', agent_type: 'Explore' })
-  return { route, emit, read, state }
+  return { route, emit, read, state: feed.state }
 }
 
 const child = live => live.map[0].nodes.find(node => node.id === 'a')

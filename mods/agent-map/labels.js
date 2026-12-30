@@ -1,5 +1,5 @@
 import { div, image } from 'gpui-kit'
-import { isCore, nodeKey } from './graph.js'
+import { isCore, nodeKey, numberedRole } from './graph.js'
 import { noticeFrame } from './alerts.js'
 
 const statuses = { working: '執行中', blocked: '需要處理', done: '已完成', idle: '閒置', unknown: '尚無狀態' }
@@ -74,7 +74,7 @@ export function labels(points, frame, projected, colors) {
     const subSize = Math.round(clamp(titleSize * 0.78, 12, 15))
     const state = statusText(node)
     const info = root && !narrow ? [node.app, state] : [state]
-    if (node.task && node.role) info.unshift(node.role + (duplicate ? ' #' + node.number : ''))
+    if (node.task && node.role) info.unshift(duplicate ? numberedRole(node) : node.role)
     if (duplicate && !node.role) info.unshift(node.address ?? '#' + node.number)
     const detail = info.join(' · ')
     const limit = Math.min(260, frame.width * (narrow ? 0.24 : 0.2))

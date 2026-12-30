@@ -1,4 +1,4 @@
-import { nodeKey, terminalLabel } from './graph.js'
+import { nodeKey, terminalLabel, numberChildren, numberedRole } from './graph.js'
 
 function connected(address, machines) {
   const machine = address.includes('/') ? address.split('/')[0] : null
@@ -52,33 +52,11 @@ function describe(node, space, now = Date.now()) {
   const duplicate = node.task && space.nodes.some(n => n !== node && n.name === node.name)
   return {
     target: selection(node), name: node.name, tool: node.app,
-    role: duplicate && node.role ? node.role + ' #' + node.number : node.role,
+    role: duplicate && node.role ? numberedRole(node) : node.role,
     ownerAddress: owner?.address, owner: owner ? selection(owner) : undefined,
     status: node.stoppedAt != null ? '回應結束' : statuses[node.status],
     elapsed: Number.isFinite(node.started) ? Math.max(0, (node.stoppedAt ?? node.removedAt ?? now) - node.started) : undefined,
     lastActivity: activities[node.lastActivity],
-  }
-}
-
-// A sibling can leave while a notification waits in the queue. Keep each
-// surviving role number aligned across the notice, node and details.
-function keepNumbers(space, previous) {
-  const used = new Map()
-  for (const node of space.nodes) {
-    if (node.kind !== 'internal') continue
-    const old = previous.get(node.key)
-    if (old?.generation !== node.generation || old.role !== node.role) continue
-    node.number = old.number
-    used.set(node.role, Math.max(used.get(node.role) ?? 0, old.number))
-  }
-  for (const node of space.nodes) {
-    if (node.kind !== 'internal') continue
-    const old = previous.get(node.key)
-    if (old?.generation !== node.generation || old.role !== node.role) {
-      node.number = Math.max(node.number, (used.get(node.role) ?? 0) + 1)
-      used.set(node.role, node.number)
-    }
-    if (!node.task) node.name = (node.role || '子代理') + ' #' + node.number
   }
 }
 
@@ -115,7 +93,7 @@ export class SessionRoute {
         node.generation = !replaced && sameAgent(node, previous) ? previous.generation : ++this.serial
         if (connected(node.address ?? node.host, live.machines)) next.set(key, node)
       }
-      keepNumbers(space, this.generations)
+      numberChildren(space, this.generations)
     }
     const session = this.session
     if (session?.kind === 'terminal' && !shells.has(session.address) && !resolve(session, live, this).warning) {

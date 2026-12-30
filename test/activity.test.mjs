@@ -1,9 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { MapInput } from '../mods/agent-map/gestures.js'
-import { buildMap, nodeKey } from '../mods/agent-map/graph.js'
+import { nodeKey } from '../mods/agent-map/graph.js'
 import { arrange, project, projectSurface, viewport } from '../mods/agent-map/projection.js'
-import { recordHook, trackingSnapshot } from '../mods/agent-map/tracking.js'
+import { replayTracking } from '../test-support/replay.mjs'
 
 const frame = viewport(1280, 744)
 const spaces = ['accounts', 'checkout', 'docs'].map(id => ({ id, active: id === 'checkout' }))
@@ -15,13 +15,12 @@ const terminals = ['checkout', 'checkout', 'docs'].map((space, i) => ({
 function replay(key = 'codex') {
   const live = terminals.map(t => ({ ...t, program: { key } }))
   const input = new MapInput()
-  const state = {}
+  const feed = replayTracking(spaces, live)
   function emit(i, at, event) {
-    recordHook(state, key, live[i], { session_id: 'demo' + i, ...event }, at)
+    feed.emit(live[i], at, { session_id: 'demo' + i, ...event })
   }
   function draw(now, options) {
-    const tracking = trackingSnapshot(state, live, now)
-    const map = buildMap({ spaces, terminals: live, agents: [], tracking, now })
+    const { map } = feed.snapshot(now)
     input.update(map, frame, options)
     return input.globes(now)
   }

@@ -1,3 +1,4 @@
+import { toolKey } from './tools.js'
 import { lstatSync, mkdirSync, readFileSync, renameSync, rmdirSync, rmSync, writeFileSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
 import { recordHook } from './tracking.js'
@@ -102,11 +103,11 @@ function receive() {
       // hc get exposes foreground.name; the App SDK exposes program.key.
       const key = terminal.program?.key ?? terminal.foreground?.name
       const group = terminal.foreground?.pid ?? terminal.pid
-      if (group === Number(pid) && !terminal.program?.shell && (!key || key === tool)) {
+      if (group === Number(pid) && !terminal.program?.shell && (!key || toolKey(key) === tool)) {
         terminal.program ??= { key: tool }
         break
       }
-      if (['codex', 'claude'].includes(key) || Date.now() - at >= 650) return
+      if (toolKey(key) || Date.now() - at >= 650) return
       Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 60)
     }
     const seen = new Set([address])
