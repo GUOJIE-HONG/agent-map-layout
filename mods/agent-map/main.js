@@ -6,12 +6,14 @@ import { agentToast, toast } from './toast.js'
 import { bar } from './chrome.js'
 import { viewport } from './projection.js'
 import { scene } from './globe.js'
+import { watchTracking } from './tracking-feed.js'
 import { MapInput } from './gestures.js'
 
 export default class AgentMap extends View {
   init(_props, cx) {
     if (props()?.part === 'bar') {
       this.overlay = props().overlay
+      this.stopTracking = watchTracking(cx, !this.overlay)
       this.navigation = this.overlay ? route : startNavigation(cx)
       if (this.overlay) this.stopUsage = this.navigation?.usage.watch(cx, this.overlay)
       if (this.navigation) this.alertBar = new AlertBar(this.navigation, cx)
@@ -26,6 +28,7 @@ export default class AgentMap extends View {
       if (agentToast(this.toast)) closeOverlay(this.toast.overlay)
       return
     }
+    this.stopTracking = watchTracking(cx)
     this.slots = new Map()
     this.input = new MapInput()
     this.keyboard = cx.focus_handle()
@@ -49,6 +52,7 @@ export default class AgentMap extends View {
   }
 
   async close() {
+    this.stopTracking?.()
     this.stopUsage?.()
     this.alertBar?.stop()
     if (this.navigation) closeBar(this.navigation, this.overlay)
@@ -175,7 +179,7 @@ export default class AgentMap extends View {
     const width = this.size ? this.size.width / zoom : 1240
     const height = this.size ? this.size.height / zoom : 734
     if (props()?.part === 'bar') {
-      bar(root, map, current, width, sessionHeader(live, this.overlay), this.navigation?.usage.rows)
+      bar(root, map, current, width, sessionHeader(live, this.overlay), this.navigation?.usage.rows, live.tracking)
       if (this.alertBar && (this.overlay || null) === (route?.overlay || null)) {
         return this.alertBar.render(root, map, width, cx)
       }

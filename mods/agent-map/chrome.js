@@ -40,7 +40,16 @@ function sessionBar(root, { space, session }, width, small, colors) {
     .child(div().text_color(colors.muted).truncate().child(tool))
 }
 
-export function bar(root, map, current, width, active, usage) {
+function trackingDot({ status, tools }) {
+  const colors = { ok: '#62FF99', partial: '#FFBD58', error: '#FF7777', unknown: '#87998F' }
+  const labels = { ok: '追蹤正常', disabled: '未啟用', error: '追蹤異常', unknown: '尚未取得資料' }
+  const text = 'Codex · ' + labels[tools.codex] + '\nClaude Code · ' + labels[tools.claude]
+  return div().id('tracking').size(18).flex_none().flex().items_center().justify_center()
+    .tooltip(text).accessibility_label(text)
+    .child(div().size(8).rounded(4).bg(colors[status]))
+}
+
+export function bar(root, map, current, width, active, usage, tracking) {
   const colors = theme()
   const os = window()
   const left = os?.platform === 'macos' && !os?.fullscreen ? 86 : 26
@@ -69,11 +78,12 @@ export function bar(root, map, current, width, active, usage) {
   settings.child(div().font_bold().text_size(small ? 16 : 21).child('Agent Map'))
   title.child(settings)
     .child(div().when(!stacked, el => el.border_l(1).border_color(colors.border).pl(small ? 9 : 19))
-      .text_size(small ? 12 : 14).text_color(colors.muted).child((current?.nodes.length ?? 0) + ' 個 agent'))
+      .flex().items_center().gap(2).text_size(small ? 12 : 14).text_color(colors.muted)
+      .child((current?.nodes.length ?? 0) + ' 個 agent').child(trackingDot(tracking)))
   const brand = end - left > 250
   if (brand) root.child(title)
 
-  const start = left + (brand ? stacked ? 98 : small ? 176 : 270 : 0)
+  const start = left + (brand ? stacked ? 110 : small ? 196 : 290 : 0)
   const index = map.indexOf(current)
   const trackWidth = Math.max(0, Math.min(end - start, 400, width * 0.35))
   const x = Math.max(start, Math.min((width - trackWidth) / 2, end - trackWidth))

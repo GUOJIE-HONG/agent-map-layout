@@ -1,5 +1,6 @@
 import { agents, closeOverlay, focused, machines, notify, openOverlay, run, spaces, terminals } from 'herdr'
 import { appHome, checking, exec, home, readTextFile, shared, window } from 'herdr'
+import { tracking as readActivity } from './tracking-feed.js'
 import { buildMap } from './graph.js'
 import { SessionRoute } from './session.js'
 import { UsageFeed } from './usage-feed.js'
@@ -21,8 +22,10 @@ export function startNavigation(cx) {
 
 export function snapshot() {
   const live = terminals()
-  const map = buildMap({ spaces: spaces(), agents: agents(), terminals: live })
-  const data = { map, terminals: live, machines: machines() }
+  const now = Date.now()
+  const tracking = readActivity(live, now)
+  const map = buildMap({ spaces: spaces(), agents: agents(), terminals: live, tracking, now })
+  const data = { map, tracking, terminals: live, machines: machines() }
   return route ? route.observe(data) : data
 }
 

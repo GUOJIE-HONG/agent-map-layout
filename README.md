@@ -38,6 +38,8 @@ node install.mjs "$HOME/.config/herdr-app"
 
 安裝程式只新增 `mods/agent-map/`、`layouts/agent-map.json` 和 `layouts/agent-map.svg`。任一目標存在就停止，請先備份並移開舊版再安裝。原本的 layout、快捷鍵和 mod 都會保留，安裝後由你選擇何時切換。
 
+如需在其他 layout 中接收 Codex CLI 和 Claude Code 的內部活動，安裝完成後可[分別啟用或移除本機追蹤](docs/tracking.md)。預設不修改兩套工具的 hooks。
+
 ## 開發驗證
 
 ```sh
