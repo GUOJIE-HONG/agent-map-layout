@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="-100 -100 200 200">
+  <defs>
+    <radialGradient id="glow">
+      <stop stop-color="#3aff91" stop-opacity=".58"/><stop offset="1" stop-color="#00d75a" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="body" fx=".32" fy=".29">
+      <stop stop-color="#50b872"/><stop offset=".24" stop-color="#004a26"/>
+      <stop offset=".83" stop-color="#031f0d"/><stop offset="1" stop-color="#27744b"/>
+    </radialGradient>
+  </defs>
+  <circle r="100" fill="url(#glow)"/>
+  <circle r="48" fill="url(#body)" stroke="#7cdbab" stroke-width="3"/>
+</svg>

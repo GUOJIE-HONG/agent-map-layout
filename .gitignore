@@ -1,0 +1,3 @@
+# Herdr creates local editor metadata when checking or loading a mod.
+/mods/*/gpui-kit.d.ts
+/mods/*/jsconfig.json

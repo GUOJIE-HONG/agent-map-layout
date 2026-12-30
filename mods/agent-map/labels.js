@@ -1,0 +1,87 @@
+import { div, image } from 'gpui-kit'
+
+const statuses = { working: '執行中', blocked: '需要處理', done: '已完成', idle: '閒置' }
+const clamp = (v, lo, hi) => Math.max(lo, Math.min(v, hi))
+
+function statusText({ status, since }) {
+  if (status !== 'blocked' || !Number.isFinite(since) || since <= 0) return statuses[status]
+  const minutes = Math.floor((Date.now() - since) / 60000)
+  if (minutes < 0) return statuses.blocked
+  const duration = minutes >= 60 ? Math.floor(minutes / 60) + ' 小時' : minutes < 1 ? '未滿 1 分鐘' : minutes + ' 分鐘'
+  return statuses.blocked + ' · ' + duration
+}
+
+// GPUI reports layout after drawing. Estimate each line's width before placing it,
+// allowing one em per CJK glyph and a little slack for proportional Latin text.
+function measure(text, size) {
+  let units = 0
+  for (const c of text) units += c > '\xff' ? 1.01 : /[il.,' ]/.test(c) ? 0.34 : /[WM]/.test(c) ? 0.95 : 0.61
+  return Math.ceil(units * size) + 6
+}
+
+function place(point, w, h, frame, taken) {
+  const { x, y, r, node } = point
+  const gap = r + (!node.parent || node.status === 'blocked' ? 15 : 10)
+  const right = [x + gap, y - h / 2, 'left'], left = [x - gap - w, y - h / 2, 'right']
+  const below = [x - w / 2, y + gap, 'center'], above = [x - w / 2, y - h - gap, 'center']
+  const choices = node.parent
+    ? [x > frame.x ? right : left, y > frame.y ? below : above, y > frame.y ? above : below, x > frame.x ? left : right]
+    : [below, above, right, left]
+  // Prioritise the nearest non-overlapping placement. In a packed view take the
+  // least obstructed one, keeping the entire text inside the viewport.
+  let best, minArea = Infinity
+  for (const offset of [0, 1, -1, 2, -2, 3, -3]) {
+    for (const [cx, cy, align] of choices) {
+      const x = clamp(cx, 7, frame.width - w - 7)
+      const y = clamp(cy + offset * (h + 4), 3, frame.height - 50 - h)
+      let area = 0
+      for (const box of taken) {
+        const dx = Math.min(x + w, box.x + box.w) - Math.max(x, box.x)
+        const dy = Math.min(y + h, box.y + box.h) - Math.max(y, box.y)
+        if (dx > -3 && dy > -3) area += (dx + 3) * (dy + 3)
+      }
+      if (area < minArea) {
+        best = { x, y, w, h, align }
+        if (area === 0) return best
+        minArea = area
+      }
+    }
+  }
+  return best
+}
+
+export function labels(points, frame) {
+  const taken = points.map(p => {
+    const margin = p.r + (!p.node.parent || p.node.status === 'blocked' ? 8 : 2)
+    return { x: p.x - margin, y: p.y - margin, w: 2 * margin, h: 2 * margin }
+  })
+  const priority = p => (p.node.status === 'blocked' ? 4 : 0) + (p.node.parent ? 0 : 2) + p.z
+  const narrow = frame.width < 850
+  return [...points].sort((a, b) => priority(b) - priority(a)).map(point => {
+    const { node } = point
+    const root = !node.parent, urgent = node.status === 'blocked'
+    const duplicate = points.some(p => p.node !== node && p.node.name === node.name)
+    const titleSize = clamp(frame.width * 0.0142, 14, 19) + (root ? 2 : 0)
+    const subSize = Math.round(clamp(titleSize * 0.78, 12, 15))
+    const state = statusText(node)
+    const info = root && !narrow ? [node.app, state] : [state]
+    if (duplicate) info.push(node.address)
+    const detail = info.join(' · ')
+    const limit = Math.min(260, frame.width * (narrow ? 0.24 : 0.2))
+    const w = Math.min(limit, Math.max(measure(node.name, titleSize), measure(detail, subSize)))
+    const h = Math.ceil(titleSize * 1.33 + subSize * 1.35 + 3)
+    const box = place(point, w, h, frame, taken)
+    taken.push(box)
+    point.label = box
+    const description = [node.name, root ? '主 agent' : '子任務', node.app, node.address, state].join('，')
+    const color = root || urgent ? '#62FF99' : node.status === 'done' ? '#B0E7EE' : '#ADD3B8'
+    const label = div().id('label-' + node.address).absolute().left(box.x).top(box.y).w(w).h(h)
+      .tooltip(description).accessibility_label(description).text_color('#EDFFF3')
+      .opacity(!urgent && (point.z < -0.15 || node.status === 'idle') ? 0.86 : 1)
+      .child(image('mods/agent-map/shade.svg').absolute().left(-16).top(-8).w(w + 32).h(h + 16))
+    if (box.align === 'center') label.text_center()
+    if (box.align === 'right') label.text_right()
+    return label.child(div().text_size(titleSize).line_height(1.33).font_bold().truncate().child(node.name))
+      .child(div().mt(3).text_size(subSize).line_height(1.35).text_color(color).font_semibold().truncate().child(detail))
+  })
+}

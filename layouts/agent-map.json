@@ -1,0 +1,24 @@
+{
+  "id": "agent-map",
+  "title": "Agent Map",
+  "preview": "layouts/agent-map.svg",
+  "type": "column",
+  "resizable": false,
+  "background": "#000704",
+  "titlebar": "none",
+  "traffic_lights": [16, 31],
+  "children": [
+    {
+      "id": "map-bar",
+      "type": "block",
+      "size": { "px": 76 },
+      "window_drag": true,
+      "content": { "mod": "agent-map", "props": { "part": "bar" } }
+    },
+    {
+      "id": "map",
+      "type": "block",
+      "content": { "mod": "agent-map" }
+    }
+  ]
+}
