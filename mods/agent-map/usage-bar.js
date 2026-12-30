@@ -55,14 +55,16 @@ export function usageBar(width, right) {
   const stale = rows.some(row => row.status === '已過期')
   const space = area - (heading ? 17 : 0) - (rows.length > 3 ? 12 : 0)
   const compact = space < 285
-  const minimumName = (compact ? 58 : 80) + (stale ? 44 : 0)
+  const aliases = rows.some(row => row.name.includes(' · '))
+  const minimumName = (aliases ? 90 : compact ? 58 : 80) + (stale ? 44 : 0)
   const cellWidth = Math.min(133, Math.max(55, Math.floor((space - minimumName) / columns)))
-  const nameWidth = space - columns * cellWidth
+  const nameWidth = Math.max(58, space - columns * cellWidth)
   rows.forEach((row, i) => {
     const details = usageDetails(row)
     const account = div().id('usage-' + i).flex_none().flex().items_center().h(rows.length > 2 ? 22 : 25)
       .tooltip(details).accessibility_label(details).w(space)
-    const title = div().w(row.windows.length ? nameWidth : space).flex().items_center().gap(4)
+    if (nameWidth + row.windows.length * cellWidth > space) account.overflow_x_scroll()
+    const title = div().flex_none().w(row.windows.length ? nameWidth : space).flex().items_center().gap(4)
       .child(div().min_w(0).font_semibold().text_color('#DAF4E3').truncate().text_ellipsis_middle().child(row.name))
     if (row.status) title.child(div().flex_none().text_size(12).child(row.status))
     account.child(title)
