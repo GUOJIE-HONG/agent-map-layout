@@ -50,7 +50,10 @@ function place(point, w, h, frame, taken) {
   return best
 }
 
-export function labels(points, frame) {
+// Resolve collisions on the full-size sphere. Following each moving node
+// from that anchor avoids flipping the label to a different side mid-slide.
+export function labels(points, frame, projected = points) {
+  const anchors = new Map(projected.map(point => [point.node, point]))
   const taken = points.map(p => {
     const margin = p.r + (!p.node.parent || p.node.status === 'blocked' ? 8 : 2)
     return { x: p.x - margin, y: p.y - margin, w: 2 * margin, h: 2 * margin }
@@ -70,9 +73,11 @@ export function labels(points, frame) {
     const limit = Math.min(260, frame.width * (narrow ? 0.24 : 0.2))
     const w = Math.min(limit, Math.max(measure(node.name, titleSize), measure(detail, subSize)))
     const h = Math.ceil(titleSize * 1.33 + subSize * 1.35 + 3)
-    const box = place(point, w, h, frame, taken)
-    taken.push(box)
-    point.label = box
+    const slot = place(point, w, h, frame, taken)
+    taken.push(slot)
+    const anchor = anchors.get(node)
+    const box = { ...slot, x: slot.x + (anchor.x - point.x), y: slot.y + (anchor.y - point.y) }
+    anchor.label = box
     const description = [node.name, root ? '主 agent' : '子任務', node.app, node.address, state].join('，')
     const color = root || urgent ? '#62FF99' : node.status === 'done' ? '#B0E7EE' : '#ADD3B8'
     const label = div().id('label-' + node.address).absolute().left(box.x).top(box.y).w(w).h(h)

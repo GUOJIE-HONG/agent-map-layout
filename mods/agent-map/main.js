@@ -67,6 +67,7 @@ export default class AgentMap extends View {
   navigate(keystroke, cx) {
     const before = this.input.current
     if (!before || !this.input.key(keystroke)) return false
+    this.rebound?.cancel()
     this.select(before, cx)
     return true
   }
@@ -190,6 +191,15 @@ export default class AgentMap extends View {
         cx.notify()
       })
     }
-    return this.interact(root, zoom)
+    this.interact(root, zoom)
+    // GPUI transitions cannot interpolate painted paths. Request only the
+    // next projection while the page is moving, coalescing input redraws.
+    if (this.input.motion?.slide && !this.nextFrame) {
+      this.nextFrame = cx.timer.after(16, cx => {
+        this.nextFrame = null
+        cx.notify()
+      })
+    }
+    return root
   }
 }

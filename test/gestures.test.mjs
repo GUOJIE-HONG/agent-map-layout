@@ -305,3 +305,80 @@ test('字流轉到球緣時縮小，轉到背面被遮住，反向拖回會回�
   controls.release(frame)
   assert.deepEqual(locate(), front)
 })
+
+test('雙指換頁時，原球連續滑向左側並縮小，右側球同時滑入並放大', () => {
+  const controls = input()
+  const pair = now => controls.globes(now).slice(0, 2)
+  const first = pair(0)
+  controls.wheel(scroll(-77, 'started'), 0)
+  controls.update(controls.map.map(space => ({ ...space, active: space === controls.current })), frame)
+  let [left, right] = first
+  for (const now of [40, 100, 160, 500]) {
+    const [outgoing, incoming] = pair(now)
+    assert.equal(outgoing.space.id, 'accounts')
+    assert.equal(incoming.space.id, 'checkout')
+    assert.ok(outgoing.x < left.x && outgoing.radius < left.radius)
+    assert.ok(incoming.x < right.x && incoming.radius > right.radius)
+    assert.ok(outgoing.x < incoming.x)
+    left = outgoing
+    right = incoming
+  }
+  assert.equal(right.x, frame.x)
+  assert.equal(right.radius, frame.radius)
+  assert.equal(left.radius, first[1].radius)
+})
+
+test('短滑時兩顆球都跟著手指移動，放手從當下位置滑回，焦點留在原區', () => {
+  const controls = input()
+  const start = controls.globes(0)
+  controls.wheel(scroll(-16, 'started'), 0)
+  const first = controls.globes(5)
+  controls.wheel(scroll(-18), 10)
+  const held = controls.globes(20)
+  for (const i of [0, 1]) {
+    assert.ok(start[i].x > first[i].x && first[i].x > held[i].x)
+  }
+  controls.wheel(scroll(0, 'ended'), 20)
+  assert.deepEqual(controls.globes(20), held)
+  const back = controls.globes(80)
+  for (const i of [0, 1]) assert.ok(held[i].x < back[i].x && back[i].x < start[i].x)
+  assert.deepEqual(controls.globes(500), start)
+  assert.equal(controls.current.id, 'accounts')
+})
+
+test('手勢未放開時按方向鍵，從預覽位置滑入指定工作區，不會卡住', () => {
+  const controls = input()
+  controls.wheel(scroll(-22, 'started'))
+  const held = controls.globes()[1]
+  controls.key('right')
+  assert.ok(held.x > frame.x)
+  const settled = controls.globes(Date.now() + 500).find(g => g.space.id === 'checkout')
+  assert.equal(settled.x, frame.x)
+  assert.equal(settled.radius, frame.radius)
+})
+
+test('降低動態效果直接到站，隨即恢復一般模式不會補播上一頁', () => {
+  const controls = input()
+  controls.update(controls.map, frame, { reduced: true })
+  controls.wheel(scroll(-70, 'started'), 0)
+  const destination = now => controls.globes(now).find(g => g.space.id === 'checkout')
+  assert.equal(destination(0).x, frame.x)
+  controls.update(controls.map.map(space => ({ ...space, active: space === controls.current })), frame)
+  assert.equal(destination(70).x, frame.x)
+  assert.equal(destination(70).radius, frame.radius)
+})
+
+test('滑動途中立刻反滑，從目前看見的位置折返，不會先跳到下一頁', () => {
+  const controls = input()
+  const outgoing = now => controls.globes(now).find(g => g.space.id === 'accounts')
+  controls.wheel(scroll(-20, 'started'), 0)
+  const held = outgoing(10)
+  controls.wheel(scroll(-60), 10)
+  assert.ok(Math.abs(outgoing(10).x - held.x) < 1)
+  const turning = outgoing(120)
+  assert.ok(turning.x < held.x)
+  controls.wheel(scroll(80, 'started'), 120)
+  assert.ok(Math.abs(outgoing(120).x - turning.x) < 1)
+  assert.ok(outgoing(200).x > turning.x && outgoing(200).radius > turning.radius)
+  assert.equal(outgoing(500).x, frame.x)
+})

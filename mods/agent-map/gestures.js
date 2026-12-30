@@ -1,3 +1,5 @@
+import { Carousel, globes } from './motion.js'
+
 export class MapInput {
   constructor() {
     this.views = new Map()
@@ -30,22 +32,39 @@ export class MapInput {
         delete view.selected
       }
     }
+    const current = map.find(space => space.active) ?? map[0]
+    const index = map.indexOf(current)
+    const changed = this.current?.id !== current?.id || this.map?.indexOf(this.current) !== index
+    if (session || (this.active && !active) || changed) this.cancel()
+    if (session || reduced) this.motion = null
+    else if (changed || !this.motion) this.motion = new Carousel(index)
     this.map = map
     this.frame = frame
-    const current = map.find(space => space.active) ?? map[0]
-    if (session || (this.active && !active) || this.current?.id !== current?.id) this.cancel()
     this.active = active
     this.current = current
   }
 
   key(keystroke) {
     if (this.session || this.drag || (keystroke !== 'left' && keystroke !== 'right')) return false
+    if (!this.swipe?.direction) this.swipe = null
     this.step(keystroke === 'left' ? -1 : 1)
     return true
   }
 
-  step(direction) {
-    this.current = this.map[this.map.indexOf(this.current) + direction] ?? this.current
+  step(direction, now = Date.now()) {
+    const index = this.map.indexOf(this.current)
+    const to = index + direction
+    this.current = this.map[to] ?? this.current
+    this.follow(now)
+  }
+
+  follow(now = Date.now()) {
+    this.motion?.move(this.map.indexOf(this.current), this.preview, this.frame, now)
+  }
+
+  globes(now = Date.now()) {
+    const page = this.motion?.position(now) ?? this.map.indexOf(this.current)
+    return globes(this.map, this.frame, page)
   }
 
   press({ x, y }, points = []) {
@@ -65,6 +84,7 @@ export class MapInput {
     drag.moved = true
     if (!drag.inside) {
       drag.preview = Math.max(-120, Math.min(120, dx * 0.6))
+      this.follow()
       return
     }
     const { radius } = this.frame
@@ -75,6 +95,7 @@ export class MapInput {
   cancel() {
     this.drag = null
     this.swipe = null
+    this.follow()
   }
 
   release(position) {
@@ -89,16 +110,19 @@ export class MapInput {
       return drag.point
     }
     if (!drag.inside && Math.abs(dx) > 38 && Math.abs(dx) > Math.abs(dy) * 1.35) this.step(-Math.sign(dx))
+    this.follow()
   }
 
   pinch() {
     this.swipe = null
+    this.follow()
   }
 
   wheel({ delta, modifiers = {}, touch_phase }, now = Date.now()) {
     if (this.session || this.drag || modifiers.control || modifiers.shift || modifiers.platform || modifiers.alt) return
     if (touch_phase === 'cancelled') {
       this.swipe = null
+      this.follow(now)
       return
     }
     if (touch_phase === 'started' || delta.x || delta.y) this.scroll(delta, touch_phase === 'started', now)
@@ -109,6 +133,7 @@ export class MapInput {
         this.swipe.last = now
       }
     }
+    this.follow(now)
   }
 
   scroll(delta, started, now) {
@@ -156,7 +181,7 @@ export class MapInput {
       swipe.committed = now
       swipe.direction = Math.sign(swipe.x)
       swipe.reverse = swipe.rises = 0
-      this.step(swipe.direction)
+      this.step(swipe.direction, now)
     }
   }
 }
