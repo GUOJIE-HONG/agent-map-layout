@@ -1,4 +1,5 @@
 import { div, PathBuilder } from 'gpui-kit'
+import { activityDuration } from './tracking.js'
 
 function circle(x, y, r, opacity) {
   return div().absolute().left(x - r).top(y - r).size(2 * r).rounded(r).opacity(opacity)
@@ -50,11 +51,15 @@ export function lights(trails, byKey, frame) {
       const from = byKey.get(source)
       if (from) flow(result, from, point, kind === 'delegate', progress, opacity)
     } else if (kind === 'search') {
-      const radius = r + 10 + span * progress
-      result.push(circle(x, y, radius, opacity).border(2).border_color('#74FFAA'))
+      // GPUI owns the fixed-centre pulses until the activity expires.
+      const radius = r + 10 + span
+      const motion = { from: 2 * (r + 10 + span * 0.3), to: 2 * radius, period: activityDuration(kind) }
+      result.push(circle(x, y, radius, 1).flex().items_center().justify_center()
+        .child(div().size(2 * radius).rounded(radius).border(2).border_color('#74FFAA')
+          .loop('width', motion).loop('height', motion)))
     } else if (kind === 'execute') {
-      const strength = Math.sin(Math.PI * progress)
-      result.push(circle(x, y, r + 6 + 6 * strength, strength)
+      result.push(circle(x, y, r + 12, 1)
+        .loop('opacity', { from: 0.15, to: 1, period: activityDuration(kind) })
         .border(5).border_color('#CCF6FF').bg(target === null ? '#73E8FF12' : '#73E8FF60'))
     } else if (kind === 'read' || kind === 'write') {
       sparks(result, { x, y, r: r + 7 }, span, kind === 'read', progress, opacity)

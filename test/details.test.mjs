@@ -11,12 +11,13 @@ const host = {
 const other = { ...host, address: 't2' }
 const spaces = [{ id: 'demo', active: true }]
 
-function replay() {
+function replay(key = 'codex') {
+  const lead = { ...host, program: { key } }
   const route = new SessionRoute()
   const state = {}
-  const emit = (at, event, terminal = host) =>
-    recordHook(state, 'codex', terminal, { session_id: 'main', agent_id: 'a', ...event }, at)
-  const read = (now, terminals = [host, other], layout = 'ready') => {
+  const emit = (at, event, terminal = lead) =>
+    recordHook(state, key, terminal, { session_id: 'main', agent_id: 'a', ...event }, at)
+  const read = (now, terminals = [lead, other], layout = 'ready') => {
     const tracking = trackingSnapshot(state, terminals, now)
     const map = buildMap({ spaces, agents: [], terminals, tracking, now })
     return route.observe({ map, tracking, machines: [{ name: null, layout }], terminals, now })
@@ -40,19 +41,19 @@ test('點選沒有獨立終端機的內部子代理先顯示詳情，明確選�
 })
 
 test('詳情隨狀態及耗時更新，僅列工具提供的任務名稱及該子代理可確認的最近活動類型', () => {
-  const { route, emit, read } = replay()
+  const { route, emit, read } = replay('claude')
   const live = read(1100)
   route.open(child(live), live)
-  emit(1200, { hook_event_name: 'PostToolUse', tool_name: 'spawn_agent', agent_id: undefined,
-    tool_input: { task_name: '檢查登入流程', message: 'private prompt' }, tool_response: { agent_id: 'a' } })
+  emit(1200, { hook_event_name: 'PostToolUse', tool_name: 'Agent', agent_id: undefined,
+    tool_input: { description: '檢查登入流程', message: 'private prompt' }, tool_response: { agentId: 'a' } })
   emit(1300, { hook_event_name: 'PreToolUse', tool_name: 'Read', tool_input: { path: 'private file' } })
   emit(1400, { hook_event_name: 'PreToolUse', tool_name: 'Write', agent_id: 'b' })
   emit(1500, { hook_event_name: 'PreToolUse', tool_name: 'Bash', agent_id: undefined, session_id: undefined })
-  emit(1600, { hook_event_name: 'PermissionRequest', tool_input: { command: 'private command' } })
+  emit(1600, { hook_event_name: 'Notification', notification_type: 'permission_prompt', tool_input: { command: 'private command' } })
   read(6200)
   const { name, tool, role, status, elapsed, lastActivity } = route.details
   assert.deepEqual({ name, tool, role, status, elapsed, lastActivity }, {
-    name: '檢查登入流程', tool: 'Codex', role: 'Explore', status: '需要處理', elapsed: 5200, lastActivity: '讀檔',
+    name: '檢查登入流程', tool: 'Claude Code', role: 'Explore', status: '需要處理', elapsed: 5200, lastActivity: '讀檔',
   })
   assert.doesNotMatch(JSON.stringify(route.details), /private/)
 })
@@ -166,4 +167,21 @@ test('追蹤暫時無法讀取時保留 Herdr 已核實的同程序滿版，舊�
   state.codex.error = false
   emit(1300, { hook_event_name: 'SessionStart', agent_id: undefined, session_id: 'replacement' })
   assert.ok(route.check(read(1400)).warning)
+})
+
+test('同一子代理補齊歸屬後保持原讀取中的詳情和選取，另一工作階段仍不可重用', () => {
+  const { route, emit, read } = replay()
+  emit(1050, { hook_event_name: 'SubagentStart', agent_id: 'b', agent_type: 'Explore', session_id: null })
+  const first = read(1100)
+  const original = first.map[0].nodes.find(n => n.id === 'b')
+  assert.equal(route.open(original, first).details.owner, undefined)
+  emit(1150, { hook_event_name: 'PostToolUse', tool_name: 'spawn_agent', agent_id: undefined,
+    tool_response: { agent_id: 'b' } })
+  const live = read(1200)
+  assert.equal(route.details.status, '執行中')
+  assert.equal(route.details.owner.address, 't1')
+  assert.equal(route.open(original, live).details.name, 'Explore #2')
+  emit(1300, { hook_event_name: 'SessionStart', session_id: 'new', agent_id: undefined })
+  emit(1350, { hook_event_name: 'SubagentStart', agent_id: 'b', session_id: 'new' })
+  assert.ok(route.open(original, read(1400)).warning)
 })

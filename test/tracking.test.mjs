@@ -140,13 +140,13 @@ test('以 CLI 成功委派的結果核對直接委派，先到或遲到的身分
   assert.doesNotMatch(JSON.stringify([state, live]), /PRIVATE/)
 })
 
-test('保留需要處理、回應結束、恢復與成功移除的時間，不讓晚到的回應結束延後移除', () => {
+test('保留待裁決、回應結束、恢復與成功移除的時間，不讓晚到的回應結束延後移除', () => {
   const state = {}
   const emit = (hook_event_name, at) => recordHook(state, 'codex', codex, { ...start, hook_event_name }, at)
   const agent = now => trackingSnapshot(state, [codex], now).agents[0]
   emit('SubagentStart', 1000)
   emit('PermissionRequest', 1300)
-  assert.equal(agent(1400).status, 'blocked')
+  assert.equal(agent(1400).status, 'working')
   emit('SubagentStop', 1600)
   assert.equal(agent(4600).stoppedAt, 1600)
   emit('UserPromptSubmit', 4700)
@@ -237,4 +237,37 @@ test('追蹤檔的任務、活動、狀態或關係欄位損壞只停用該來�
   const live = await read(state.claude)
   assert.equal(live.agents.length, 2)
   assert.doesNotMatch(JSON.stringify(live), /PRIVATE/)
+})
+
+test('PermissionRequest 仍可由既有 hook 自動核准，有可歸屬的實際提示才顯示需要處理', () => {
+  for (const tool of ['codex', 'claude']) {
+    const state = {}
+    const term = tool === 'claude' ? claude : codex
+    const emit = (at, event) => recordHook(state, tool, term, { ...start, ...event }, at)
+    const status = at => trackingSnapshot(state, [term], at).agents[0].status
+    emit(1000, {})
+    emit(1100, { hook_event_name: 'PermissionRequest' })
+    assert.equal(status(3500), 'working')
+    emit(4000, { hook_event_name: 'PostToolUse' })
+    assert.equal(status(4100), 'working')
+    if (tool === 'claude') {
+      emit(4200, { hook_event_name: 'Notification', notification_type: 'permission_prompt', agent_id: undefined })
+      assert.equal(status(4300), 'working')
+      emit(4400, { hook_event_name: 'Notification', notification_type: 'permission_prompt' })
+      assert.equal(status(4500), 'blocked')
+      emit(4600, { hook_event_name: 'PostToolUse' })
+      assert.equal(status(4700), 'working')
+    }
+  }
+})
+
+test('執行指令的短脈衝與讀檔活動依各自有效時間退出快照', () => {
+  const state = {}
+  for (const tool_name of ['Bash', 'Read']) {
+    recordHook(state, 'codex', codex, { hook_event_name: 'PreToolUse', session_id: 's1', tool_name }, 1000)
+  }
+  const active = now => trackingSnapshot(state, [codex], now).activities.map(a => a.kind)
+  assert.deepEqual(active(1899), ['execute', 'read'])
+  assert.deepEqual(active(1900), ['read'])
+  assert.deepEqual(active(2500), [])
 })

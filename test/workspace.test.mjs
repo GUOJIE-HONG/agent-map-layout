@@ -175,3 +175,23 @@ test('按下前往主代理時即時複核追蹤檔，不把輪詢前已換工�
   assert.equal(host.overlay, null)
   assert.match(host.warning, /重新選取/)
 })
+
+test('啟動命令先完成時，等 Herdr 發布資料後立即只開啟原工作區的指定終端機', async () => {
+  const dialog = newSpace()
+  host.folder = project
+  desktop()
+  const run = host.exec
+  let published
+  host.exec = async (...args) => {
+    const result = await run(...args)
+    published = host.terminals.splice(0)
+    return result
+  }
+  cx.timer = { after() { return { cancel() {} } } }
+  await click(dialog.render(), '選擇專案資料夾')
+  await click(dialog.render(), 'Codex')
+  assert.ok(dialog.render().text().includes('正在啟動'))
+  host.terminals.push(...published)
+  dialog.render(cx)
+  assert.equal(host.overlay.layout?.children[1].content.terminal, 't12')
+})

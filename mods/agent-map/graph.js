@@ -73,10 +73,9 @@ export function buildMap({ spaces, agents, terminals, tracking, now = Date.now()
   }
   const numbers = new Map()
   const internal = new Map()
-  const identity = (host, tool, session, id) => {
-    const t = core.get(host)
-    return JSON.stringify([host, t?.created_ms, t?.foreground?.pid ?? t?.pid, tool, session, id])
-  }
+  // This index resolves links in the current session. The UI key also
+  // includes the host process and survives a confirmed ownership upgrade.
+  const identity = ({ address, host, tool, session }, id) => JSON.stringify([address ?? host, tool, session, id])
   for (const { address: host, ...child } of tracking?.agents ?? []) {
     const space = bySpace.get(child.space)
     if (!space) continue
@@ -85,12 +84,13 @@ export function buildMap({ spaces, agents, terminals, tracking, now = Date.now()
     // The hook identifies a hosting process, never an input target.
     const created = core.get(host)?.created_ms
     const pid = core.get(host)?.foreground?.pid ?? core.get(host)?.pid
-    const key = identity(host, child.tool, child.session, child.id)
+    const initialSession = child.initiallyUnowned ? null : child.session
+    const key = JSON.stringify([host, created, pid, child.tool, initialSession, child.id])
     const role = child.role || '子代理'
     const group = JSON.stringify([child.space, role])
     const number = (numbers.get(group) ?? 0) + 1
     numbers.set(group, number)
-    internal.set(key, {
+    internal.set(identity({ ...child, host }, child.id), {
       ...child, key, host, owner, created, pid, kind: 'internal', address: null,
       app: child.tool === 'claude' ? 'Claude Code' : 'Codex', program: child.tool,
       name: child.task || role + ' #' + number, number, since: child.at,
@@ -106,7 +106,7 @@ export function buildMap({ spaces, agents, terminals, tracking, now = Date.now()
       for (const member of path.slice(cycle)) member.parent = undefined
       return
     }
-    const parent = node.parent && internal.get(identity(node.host, node.tool, node.session, node.parent))
+    const parent = node.parent && internal.get(identity(node, node.parent))
     if (parent) {
       path.push(node)
       attach(parent)
@@ -123,9 +123,10 @@ export function buildMap({ spaces, agents, terminals, tracking, now = Date.now()
     } else space.nodes.push(node)
   }
   for (const node of internal.values()) attach(node)
-  for (const { space, address, tool, session, id, kind, at } of tracking?.activities ?? []) {
+  for (const activity of tracking?.activities ?? []) {
+    const { space, address, tool, session, id, kind, at } = activity
     // A shared host never implies that the main agent did the work.
-    const node = id ? internal.get(identity(address, tool, session, id)) : session && resolved.get(address)
+    const node = id ? internal.get(identity(activity, id)) : session && resolved.get(address)
     const target = node?.space === space && node.tool === tool && node.session === session ? nodeKey(node) : null
     bySpace.get(space)?.trails.push({ target, kind, at })
   }

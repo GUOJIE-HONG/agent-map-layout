@@ -1,5 +1,5 @@
 import { nodeKey } from './graph.js'
-import { fadeDuration } from './tracking.js'
+import { activityDuration, fadeDuration } from './tracking.js'
 
 export function activityTrails(space, now) {
   const tools = space.trails ?? []
@@ -8,7 +8,7 @@ export function activityTrails(space, now) {
   // taking the first event avoids restarting it with each new report.
   const seen = tools.length > 8 ? new Set() : null
   for (const tool of tools) {
-    const progress = (now - tool.at) / (tool.kind === 'execute' ? 900 : 1500)
+    const progress = (now - tool.at) / activityDuration(tool.kind)
     if (progress < 0 || progress >= 1) continue
     if (seen) {
       const key = tool.target + ':' + tool.kind + ':' + Math.floor(tool.at / 750)

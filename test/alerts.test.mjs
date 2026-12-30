@@ -186,3 +186,25 @@ test('Herdr 的 since 若沿用首次回報時間，已觀察到解除後重新�
   alerts.update(map('working'), 400)
   assert.equal(alerts.update(old, 500)?.node.address, 't7')
 })
+
+test('同程序已確認的新工作階段各自提醒，追蹤中斷恢復後不重播同一筆等待', () => {
+  const alerts = new Alerts()
+  alerts.update(map('working'), 1000)
+  const blocked = (session, since) => {
+    const live = map('blocked')
+    Object.assign(live[0].nodes[0], { pid: 42, session, since })
+    return live
+  }
+  const first = alerts.update(blocked('s1', 1100), 1100)
+  alerts.update(blocked('s2', 1200), 1200)
+  assert.equal(alerts.act(first, 'open', 1201).session, 's1')
+  assert.equal(alerts.current?.node.session, 's2')
+  alerts.act(alerts.current, 'dismiss', 1202)
+  const pending = { ...agent, address: null, key: 'a', host: 't7', kind: 'internal', status: 'blocked', since: 1300 }
+  const notice = alerts.update(map('idle', [pending]), 1300)
+  alerts.act(notice, 'dismiss', 1301)
+  alerts.update(map('idle'), 1400)
+  assert.equal(alerts.update(map('idle', [pending]), 1500), undefined)
+  alerts.update(map('idle'), 1600)
+  assert.equal(alerts.update(map('idle', [{ ...pending, since: 1650 }]), 1700)?.node.key, 'a')
+})

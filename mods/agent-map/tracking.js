@@ -34,10 +34,20 @@ function delegation(tool, hook) {
 }
 
 export const fadeDuration = 1500
+export const activityDuration = kind => kind === 'execute' ? 900 : 1500
 
 export function fadeStart(child) {
   if (child.stoppedAt == null) return child.removedAt
   return Math.min(child.removedAt ?? Infinity, child.stoppedAt + 3000)
+}
+
+// Keep only the last stop time by ID for this live session. A delayed
+// delegation result says nothing about whether that agent is still active.
+function retire(session, id, at) {
+  const ended = session.ended ??= []
+  const previous = ended.find(entry => entry[0] === id)
+  if (previous) previous[1] = Math.max(previous[1], at)
+  else ended.push([id, at])
 }
 
 function expired(child, now) {
@@ -51,15 +61,30 @@ export function recordHook(state, tool, terminal, hook, at) {
   const feed = state[tool] ??= {}
   feed.sessions ??= []
   for (const item of feed.sessions) {
-    item.activities = item.activities.filter(a => at - a.at < 1500)
-    item.children = item.children.filter(c => !expired(c, at))
+    item.activities = item.activities.filter(a => at - a.at < activityDuration(a.kind))
+    item.children = item.children.filter(child => {
+      if (!expired(child, at)) return true
+      retire(item, child.id, child.at)
+      return false
+    })
   }
   const event = hook.hook_event_name
   if (typeof event !== 'string') return
+  // PermissionRequest runs before other hooks can auto-approve. Only a
+  // prompt actually presented for an identified agent is a confirmed wait.
+  const waiting = tool === 'claude' && event === 'Notification' &&
+    ['permission_prompt', 'elicitation_dialog', 'elicitation_url_dialog', 'agent_needs_input'].includes(hook.notification_type)
+  if (event === 'Notification' && (!waiting || !identifier(hook.agent_id))) return
   const kind = event === 'PreToolUse' && kinds.get(hook.tool_name)
   const actor = identifier(hook.agent_id)
-  const missingActor = !actor && (hook.agent_type || hook.agent_id !== undefined || event.startsWith('Subagent'))
-  const owner = missingActor ? null : identifier(hook.session_id)
+  const sessionID = identifier(hook.session_id)
+  const role = identifier(hook.agent_type)
+  const customMain = tool === 'claude' && role && sessionID && (event === 'SessionStart' ||
+    feed.sessions.some(s => s.address === address && s.created === created && s.pid === pid &&
+      s.session === sessionID && s.mainRole === role))
+  const missingActor = !actor && ((hook.agent_type && !customMain) ||
+    hook.agent_id !== undefined || event.startsWith('Subagent'))
+  const owner = missingActor ? null : sessionID
   const { delegated, removed } = delegation(tool, hook)
   const id = delegated || removed || actor
   if (!owner && !id && !kind) return
@@ -79,7 +104,8 @@ export function recordHook(state, tool, terminal, hook, at) {
       return
     }
   }
-  if (feed.sessions.some(s => s.address === address && s.started > at)) return
+  if (feed.sessions.some(s => s.address === address && s.started > at &&
+    (s.created !== created || s.pid !== pid || (s.session && owner && s.session !== owner)))) return
   feed.sessions = feed.sessions.filter(s => s.address !== address ||
     (s.created === created && s.pid === pid && (event !== 'SessionStart' || s.session === owner)))
   if (owner && feed.sessions.some(s => s.address === address && s.session && s.session !== owner)) return
@@ -88,6 +114,7 @@ export function recordHook(state, tool, terminal, hook, at) {
     session = { address, created, pid, started: at, session: owner, children: [], activities: [] }
     feed.sessions.push(session)
   }
+  if (event === 'SessionStart' && customMain && !actor) session.mainRole = role
   // A report with no session can still identify a specific child in
   // this process. Transfer that child only, never workspace-only activity.
   if (id) {
@@ -96,8 +123,20 @@ export function recordHook(state, tool, terminal, hook, at) {
     if (other) {
       if (owner) {
         const index = other.children.findIndex(c => c.id === id)
-        session.children.push(...other.children.splice(index, 1))
+        const [matched] = other.children.splice(index, 1)
+        matched.initiallyUnowned = true
+        session.children.push(matched)
       } else session = other
+    }
+  }
+  if (id) {
+    const ended = feed.sessions.find(s => s.address === address &&
+      (!owner || !s.session || s === session) && s.ended?.some(([key]) => key === id))
+    if (ended) {
+      const index = ended.ended.findIndex(([key]) => key === id)
+      if (removed) return retire(ended, id, at)
+      if (at <= ended.ended[index][1] || delegated || event === 'SubagentStop') return
+      ended.ended.splice(index, 1)
     }
   }
   if (kind) {
@@ -108,7 +147,7 @@ export function recordHook(state, tool, terminal, hook, at) {
   if (!id) return
   let child = session.children.find(c => c.id === id)
   if (!child) {
-    if (removed) return
+    if (removed) return retire(session, id, at)
     child = { id, started: at }
     session.children.push(child)
   }
@@ -135,7 +174,7 @@ export function recordHook(state, tool, terminal, hook, at) {
   }
   delete child.stoppedAt
   delete child.removedAt
-  child.status = event === 'PermissionRequest' ? 'blocked' : 'working'
+  child.status = waiting ? 'blocked' : 'working'
   if (kind) child.lastActivity = kind
 }
 
@@ -165,7 +204,7 @@ export function trackingSnapshot(state, terminals, now) {
         sessions.push({ space, address, tool, session })
       }
       for (const activity of trail) {
-        if (now - activity.at < 1500) activities.push({ space, address, tool, session, ...activity })
+        if (now - activity.at < activityDuration(activity.kind)) activities.push({ space, address, tool, session, ...activity })
       }
       for (const child of children) {
         if (expired(child, now)) continue
@@ -198,6 +237,7 @@ function fields(input, schema) {
 }
 
 const childFields = {
+  initiallyUnowned: optional(v => v === true),
   id: identifier, started: time, at: time, parent: optional(nullableID), role: optional(identifier),
   task: optional(v => typeof v === 'string' && v.length <= 128),
   status: v => ['working', 'blocked', 'idle'].includes(v),

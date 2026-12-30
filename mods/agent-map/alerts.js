@@ -1,7 +1,8 @@
 import { nodeKey } from './graph.js'
 
 function identity(node) {
-  return JSON.stringify([node.space, nodeKey(node), node.created, node.program, node.pid])
+  return JSON.stringify([node.space, nodeKey(node), node.created, node.program, node.pid,
+    node.address ? node.session ?? node.lastSession : null])
 }
 
 // Keep the corner available even when no notice is visible. A new alert
@@ -16,6 +17,7 @@ export function noticeFrame(width) {
 export class Alerts {
   constructor() {
     this.queue = []
+    this.waits = new Map()
     this.serial = 0
   }
 
@@ -28,13 +30,21 @@ export class Alerts {
     const blocked = new Set()
     const resolved = new Set()
     for (const space of map) {
+      for (const node of space.departing ?? []) this.waits.delete(identity(node))
       for (const node of space.nodes) {
         const key = identity(node)
+        if (node.status === 'unknown' || node.pidMissing) continue
         if (node.status !== 'blocked') {
+          this.waits.delete(key)
           resolved.add(key)
           continue
         }
         blocked.add(key)
+        // Absence is not a resolution. Remember the event through a read
+        // error, but allow a new wait that began while tracking was offline.
+        const sameWait = this.waits.has(key) && this.waits.get(key) === node.since
+        this.waits.set(key, node.since)
+        if (sameWait) continue
         // Hooks load asynchronously, after the first Herdr-only snapshot.
         // Herdr can retain the first timestamp even after an observed transition.
         if (Number.isFinite(node.since) && node.since < this.started && !this.resolved?.has(key)) continue

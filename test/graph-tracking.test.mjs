@@ -56,7 +56,7 @@ test('同目錄同名的工作階段和同角色的子代理各保留身分，�
   const before = children(1100)
   assert.deepEqual(before.map(n => n.name), ['Explore #1', 'Explore #2', 'Explore #3', 'Explore #4'])
   assert.equal(new Set(before.map(n => n.key)).size, 4)
-  emit(claude, 1200, { ...start('a'), hook_event_name: 'PermissionRequest' })
+  emit(claude, 1200, { ...start('a'), hook_event_name: 'Notification', notification_type: 'permission_prompt' })
   emit(claude, 1300, {
     hook_event_name: 'PostToolUse', tool_name: 'Agent',
     tool_response: { agentId: 'a' }, tool_input: { description: '分析登入流程' },
@@ -202,7 +202,7 @@ test('委派結果和開始事件逆序抵達時，補齊角色與任務名稱�
     hook_event_name: 'PostToolUse', tool_name: 'Agent',
     tool_response: { agentId: 'a' }, tool_input: { description: '分析登入流程' },
   })
-  emit(claude, 1300, { hook_event_name: 'PermissionRequest', agent_id: 'a' })
+  emit(claude, 1300, { hook_event_name: 'Notification', notification_type: 'permission_prompt', agent_id: 'a' })
   emit(claude, 1100, start('a'))
   const [space] = read(1400)
   assert.equal(space.nodes.length, 2)
@@ -211,16 +211,16 @@ test('委派結果和開始事件逆序抵達時，補齊角色與任務名稱�
 })
 
 test('同一程序的同一子代理補齊歸屬後只保留一個節點，原本不確定的工作區活動不補掛', () => {
-  const { emit, read } = replay(codex)
-  emit(codex, 1000, { ...start('a'), session_id: null })
-  emit(codex, 1100, { hook_event_name: 'PreToolUse', tool_name: 'Read', session_id: null })
-  emit(codex, 1200, delegate('a'))
-  emit(codex, 1300, { ...start('a'), session_id: null, hook_event_name: 'PermissionRequest' })
+  const { emit, read } = replay(claude)
+  emit(claude, 1000, { ...start('a'), session_id: null })
+  emit(claude, 1100, { hook_event_name: 'PreToolUse', tool_name: 'Read', session_id: null })
+  emit(claude, 1200, { hook_event_name: 'PostToolUse', tool_name: 'Agent', tool_response: { agentId: 'a' } })
+  emit(claude, 1300, { ...start('a'), session_id: null, hook_event_name: 'Notification', notification_type: 'permission_prompt' })
   const [space] = read(1400)
   assert.equal(space.nodes.length, 2)
   const [, child] = space.nodes
   assert.deepEqual([child.owner, child.relation, child.role, child.status, child.lastActivity],
-    ['t1', 'delegation', 'Explore', 'blocked', undefined])
+    ['t2', 'delegation', 'Explore', 'blocked', undefined])
 })
 
 test('互相矛盾的直接委派不形成循環，仍可看出已確認的工作階段歸屬', () => {
@@ -246,4 +246,45 @@ test('CLI 工作階段由 Herdr 程序確認時保留主代理，仍存活的獨
   assert.deepEqual(later.nodes.map(n => [n.address, n.status, n.parent]), [
     ['t1', 'unknown', null], ['t4', 'idle', 't1'],
   ])
+})
+
+test('不同子代理逆序回報不會被同一程序較晚的第一筆或未知歸屬事件擋掉', () => {
+  for (const known of [false, true]) {
+    const { emit, read } = replay(codex)
+    if (known) emit(codex, 1000, { hook_event_name: 'SessionStart' })
+    emit(codex, 1200, known ? { ...start('b'), session_id: null } : start('b'))
+    emit(codex, 1100, start('a'))
+    assert.deepEqual(read(1300)[0].nodes.filter(n => n.id).map(n => n.id).sort(), ['a', 'b'])
+  }
+})
+
+test('先收到移除或退場資料已清除，舊的開始與遲到的委派結果都不會復活子代理', () => {
+  for (const reason of ['missing', 'removed', 'stopped']) {
+    const { emit, read } = replay(codex)
+    emit(codex, 100, { hook_event_name: 'SessionStart' })
+    if (reason !== 'missing') emit(codex, 500, start('a'))
+    emit(codex, 1000, reason === 'stopped' ? stop : close('a'))
+    emit(codex, 5600, { hook_event_name: 'PreToolUse', tool_name: 'Read' })
+    emit(codex, 800, start('a'))
+    emit(codex, 6100, delegate('a'))
+    emit(codex, 6300, stop)
+    assert.equal(read(6400)[0].nodes.length, 1)
+    assert.equal(read(300000)[0].nodes.length, 1)
+    emit(codex, 300100, start('a'))
+    assert.equal(read(300200)[0].nodes.length, 2)
+  }
+})
+
+test('Claude Code 自訂主代理的角色由工作階段開始確認，讀檔和直接委派歸屬正確', () => {
+  const { emit, read } = replay(claude)
+  const main = { agent_type: 'security-reviewer' }
+  emit(claude, 1000, { ...main, hook_event_name: 'SessionStart' })
+  emit(claude, 1100, { ...main, hook_event_name: 'PreToolUse', tool_name: 'Read' })
+  emit(claude, 1200, start('a'))
+  emit(claude, 1250, { ...main, hook_event_name: 'PostToolUse', tool_name: 'Agent', tool_response: { agentId: 'a' } })
+  const [space] = read(1300)
+  assert.equal(space.trails[0].target, 't2')
+  assert.equal(space.nodes[1].relation, 'delegation')
+  emit(claude, 1400, { hook_event_name: 'PreToolUse', tool_name: 'Grep', agent_type: 'Explore' })
+  assert.equal(read(1500)[0].trails[1].target, null)
 })

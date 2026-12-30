@@ -111,7 +111,8 @@ export function scene(root, controls, slots, press) {
       .child('目前沒有工作區，點頂列的「＋」選擇專案資料夾')
   }
   const pages = controls.globes()
-  controls.animating = !controls.reduced && !controls.session && pages.some(page => page.trails.length || page.space.departing.length)
+  controls.animating = !controls.reduced && !controls.session && pages.some(page =>
+    page.space.departing.length || page.trails.some(t => t.kind !== 'search' && t.kind !== 'execute'))
   for (const page of pages) root.child(globe(page, slots, controls, press))
   return position(root, map, current, frame)
 }

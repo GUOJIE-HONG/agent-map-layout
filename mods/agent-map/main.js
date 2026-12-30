@@ -6,6 +6,7 @@ import { agentToast, toast } from './toast.js'
 import { bar } from './chrome.js'
 import { viewport } from './projection.js'
 import { scene } from './globe.js'
+import { activityDuration } from './tracking.js'
 import { MapInput } from './gestures.js'
 import { WorkspaceDialog } from './workspace.js'
 import { detailsPanel } from './details.js'
@@ -62,7 +63,10 @@ export default class AgentMap extends View {
     this.detailTimer?.cancel()
     this.exitTimer?.cancel()
     this.stopTracking?.()
-    if (this.workspace) this.workspace.closed = true
+    if (this.workspace) {
+      this.workspace.closed = true
+      this.workspace.timeout?.cancel()
+    }
     this.stopUsage?.()
     this.alertBar?.stop()
     if (this.navigation) closeBar(this.navigation, this.overlay)
@@ -185,6 +189,14 @@ export default class AgentMap extends View {
     let next = Infinity
     for (const space of map) {
       for (const node of space.nodes) if (node.fadeAt < next) next = node.fadeAt
+      if (this.input && !layoutOptions().reduce_motion && space.active) {
+        for (const trail of space.trails) {
+          if (trail.kind === 'search' || trail.kind === 'execute') {
+            const end = trail.at + activityDuration(trail.kind)
+            if (end > now && end < next) next = end
+          }
+        }
+      }
     }
     if (next === this.exitAt) return
     this.exitAt = next
@@ -197,7 +209,7 @@ export default class AgentMap extends View {
   }
 
   render(cx) {
-    if (this.workspace) return this.workspace.render()
+    if (this.workspace) return this.workspace.render(cx)
     if (this.toast) return agentToast(this.toast) ? div() : toast(this.toast, this)
     this.framePending = false
     const started = Date.now()

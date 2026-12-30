@@ -60,7 +60,16 @@ export class WorkspaceDialog {
           (existing && created.space !== area.id)) {
           return this.fail(cx, '無法確認新終端機，請回圖譜重新選取。')
         }
-        this.enter(cx, tool, created, Date.now() + 10000)
+        this.pending = { tool, created }
+        this.enter(cx)
+        if (this.pending) {
+          this.timeout = cx.timer.after(10000, cx => {
+            if (!this.pending || this.closed) return
+            this.pending = null
+            this.fail(cx, '已建立終端機，尚未確認所選工具。請回圖譜重新選取。')
+          })
+          cx.notify()
+        }
       } catch {
         this.fail(cx, '無法確認啟動結果，請檢查 herdr-app 指令及圖譜。')
       }
@@ -73,23 +82,25 @@ export class WorkspaceDialog {
     cx.notify()
   }
 
-  enter(cx, tool, created, deadline) {
-    if (this.closed || !route || route.session) return
+  enter(cx) {
+    if (!this.pending || this.closed || !route || route.session) return
+    const { tool, created } = this.pending
     const live = snapshot()
     const space = live.map.find(s => s.id === created.space)
     const source = tool === 'terminal' ? space?.shells : space?.nodes
     const target = source?.find(t => t.tab === created.tab && t.address === created.terminal)
     if (target && (tool === 'terminal' || target.program === tool ||
       (tool === 'claude' && target.program === 'claude-code'))) {
+      this.pending = null
+      this.timeout?.cancel()
       closeOverlay(this.overlay)
       openSession(target, cx)
-    } else if (Date.now() < deadline) {
-      // The command may finish before the layout or the agent is published.
-      cx.timer.after(80, cx => this.enter(cx, tool, created, deadline))
-    } else this.fail(cx, '已建立終端機，尚未確認所選工具。請回圖譜重新選取。')
+    }
   }
 
-  render() {
+  render(cx) {
+    // Herdr re-renders the dialog when it publishes the new terminal.
+    if (this.pending) this.enter(cx)
     const colors = theme()
     const root = div().flex().flex_col().gap(9).p(18).bg(colors.popover).text_color(colors.foreground)
     const titles = { new: '新增工作區', agent: '新增 Agent', terminals: 'Terminal' }

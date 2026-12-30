@@ -12,15 +12,16 @@ const terminals = ['checkout', 'checkout', 'docs'].map((space, i) => ({
   labels: { 'herdr.space': space }, program: { key: 'codex' }, title: 'Verify',
 }))
 
-function replay() {
+function replay(key = 'codex') {
+  const live = terminals.map(t => ({ ...t, program: { key } }))
   const input = new MapInput()
   const state = {}
   function emit(i, at, event) {
-    recordHook(state, 'codex', terminals[i], { session_id: 'demo' + i, ...event }, at)
+    recordHook(state, key, live[i], { session_id: 'demo' + i, ...event }, at)
   }
   function draw(now, options) {
-    const tracking = trackingSnapshot(state, terminals, now)
-    const map = buildMap({ spaces, terminals, agents: [], tracking, now })
+    const tracking = trackingSnapshot(state, live, now)
+    const map = buildMap({ spaces, terminals: live, agents: [], tracking, now })
     input.update(map, frame, options)
     return input.globes(now)
   }
@@ -87,13 +88,13 @@ test('晚到的委派只沿已確認的線發光，退場沿原線回流，無�
 })
 
 test('同代理的大量活動合併，直屬、歸屬、工作狀態和拖曳後的選取都保留', () => {
-  const { input, emit, draw } = replay()
-  emit(0, 1000, { hook_event_name: 'PostToolUse', tool_name: 'spawn_agent', tool_response: { agent_id: 'a' } })
+  const { input, emit, draw } = replay('claude')
+  emit(0, 1000, { hook_event_name: 'PostToolUse', tool_name: 'Agent', tool_response: { agentId: 'a' } })
   emit(0, 1100, { hook_event_name: 'SubagentStart', agent_id: 'b' })
   for (let i = 0; i < 240; i++) emit(0, 3000 + i * 4, tool('Read', 'a'))
   emit(0, 4000, tool('Read', 'b'))
   emit(0, 4100, tool('Bash', 'a'))
-  emit(0, 4200, { hook_event_name: 'PermissionRequest', agent_id: 'b' })
+  emit(0, 4200, { hook_event_name: 'Notification', notification_type: 'permission_prompt', agent_id: 'b' })
   const page = draw(4300)[1]
   const [a, b] = page.space.nodes.filter(n => n.id)
   assert.deepEqual(page.space.nodes.map(n => [n.relation, n.status]), [
@@ -117,10 +118,10 @@ test('同代理的大量活動合併，直屬、歸屬、工作狀態和拖曳�
 })
 
 test('降低動態效果與滿版 session 不播光效，回圖可直接到站、看到連線和狀態、點選代理', () => {
-  const { emit, draw, input } = replay()
-  emit(2, 1000, { hook_event_name: 'PostToolUse', tool_name: 'spawn_agent', tool_response: { agent_id: 'a' } })
+  const { emit, draw, input } = replay('claude')
+  emit(2, 1000, { hook_event_name: 'PostToolUse', tool_name: 'Agent', tool_response: { agentId: 'a' } })
   emit(2, 1050, tool('Grep', 'a'))
-  emit(2, 1100, { hook_event_name: 'PermissionRequest', agent_id: 'a' })
+  emit(2, 1100, { hook_event_name: 'Notification', notification_type: 'permission_prompt', agent_id: 'a' })
   for (const options of [{ session: true }, { reduced: true }]) {
     const page = draw(1200, options).find(g => g.space.id === 'docs')
     assert.deepEqual(page.trails, [])

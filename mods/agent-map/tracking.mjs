@@ -11,6 +11,7 @@ const folder = resolve(dirname(script), '../../agent-map-tracking')
 const path = join(folder, tool + '.json')
 const events = ['SessionStart', 'SessionEnd', 'SubagentStart', 'SubagentStop',
   'PreToolUse', 'PostToolUse', 'PermissionRequest', 'UserPromptSubmit']
+if (tool === 'claude') events.push('Notification')
 const quote = s => "'" + s.replaceAll("'", "'\\''") + "'"
 const suffix = ' ' + quote(script) + ' hook ' + tool
 const command = 'exec ' + quote(process.execPath) + suffix
