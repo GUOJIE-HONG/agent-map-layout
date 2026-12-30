@@ -33,6 +33,7 @@ export function buildMap({ spaces, agents, terminals }) {
       name: a?.pane_name || title || t?.name || tabName || t?.template || app || address,
       created: t?.created_ms ?? null,
       app: app || 'Agent',
+      program: t?.report?.app || a?.app || t?.program?.key || app,
       status, since: a ? a.since : t.status_ms ?? null,
       parent: direct?.address ?? null,
     }

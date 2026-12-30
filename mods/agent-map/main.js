@@ -1,6 +1,6 @@
 import { View, div } from 'gpui-kit'
-import { spaces, agents, terminals, props, settings, window, checking, layoutOptions, nextCommand, run } from 'herdr'
-import { buildMap } from './graph.js'
+import { props, settings, window, checking, layoutOptions, nextCommand, run } from 'herdr'
+import { back, closeBar, openSession, route, sessionHeader, snapshot, startNavigation } from './navigation.js'
 import { bar } from './chrome.js'
 import { viewport } from './projection.js'
 import { scene } from './globe.js'
@@ -8,7 +8,15 @@ import { MapInput } from './gestures.js'
 
 export default class AgentMap extends View {
   init(_props, cx) {
-    if (props()?.part === 'bar') return
+    if (props()?.part === 'bar') {
+      this.overlay = props().overlay
+      this.navigation = this.overlay ? route : startNavigation()
+      if (this.overlay) return
+      if (!checking()) cx.spawn(async () => {
+        for (;;) if (await nextCommand() === 'back') back()
+      })
+      return
+    }
     this.slots = new Map()
     this.input = new MapInput()
     this.keyboard = cx.focus_handle()
@@ -17,7 +25,10 @@ export default class AgentMap extends View {
       cx.spawn(async cx => {
         for (;;) {
           const command = await nextCommand()
-          if (command === 'previous' || command === 'next') {
+          if (command === 'resume' && !route?.session) {
+            this.keyboard.focus()
+            cx.notify()
+          } else if (command === 'previous' || command === 'next') {
             this.navigate(command === 'previous' ? 'left' : 'right', cx)
           }
         }
@@ -28,13 +39,17 @@ export default class AgentMap extends View {
     }
   }
 
+  async close() {
+    if (this.navigation) closeBar(this.navigation, this.overlay)
+  }
+
   select(before, cx) {
     if (this.input.current === before) return cx.notify()
     const id = this.input.current.id
     run('space.select', { id })
     // Herdr focuses the selected space's pane after this handler returns.
     cx.timer.after(0, () => {
-      if (this.input.current?.id === id && !this.input.session) this.keyboard.focus()
+      if (this.input.current?.id === id && !this.input.session && !route?.session) this.keyboard.focus()
     })
   }
 
@@ -45,10 +60,29 @@ export default class AgentMap extends View {
     return true
   }
 
+  enter(point, cx) {
+    this.input.cancel()
+    this.input.session = true
+    const open = cx => {
+      this.entering = null
+      this.input.session = openSession(point.node)
+      if (!this.input.session) this.input.zoom = null
+      cx.notify()
+    }
+    if (this.input.reduced) return open(cx)
+    this.entering = point
+    this.input.zoom = point.node.address
+    cx.notify()
+    // GPUI animates the reveal. Re-read the target only when ready to focus.
+    cx.timer.after(340, cx => {
+      if (this.entering === point && route && !route.session) open(cx)
+    })
+  }
+
   interact(root, zoom) {
     const controls = this.input
     const press = (event, cx, points) => {
-      if (!event.local_position) return
+      if (controls.session || !event.local_position) return
       cx.stop_propagation()
       this.keyboard.focus()
       this.rebound?.cancel()
@@ -77,7 +111,8 @@ export default class AgentMap extends View {
       .on_window_mouse_up('left', (event, cx) => {
         if (!controls.drag) return
         const before = controls.current
-        controls.release(local(event))
+        const point = controls.release(local(event))
+        if (point) return this.enter(point, cx)
         this.select(before, cx)
       })
       .on_pinch((_, cx) => {
@@ -103,8 +138,9 @@ export default class AgentMap extends View {
     return scene(root, controls, this.slots, press)
   }
 
-  render() {
-    const map = buildMap({ spaces: spaces(), agents: agents(), terminals: terminals() })
+  render(cx) {
+    const live = snapshot()
+    const { map } = live
     const current = map.find(space => space.active) ?? map[0]
     const root = div().id('root').size_full().relative().overflow_hidden().bg('#000704').text_color('#EDFFF3')
       .on_size_change((size, cx) => {
@@ -114,14 +150,27 @@ export default class AgentMap extends View {
     const zoom = settings().zoom || 1
     const width = this.size ? this.size.width / zoom : 1240
     const height = this.size ? this.size.height / zoom : 734
-    if (props()?.part === 'bar') return bar(root, map, current, width)
+    if (props()?.part === 'bar') return bar(root, map, current, width, sessionHeader(live, this.overlay))
+    if (route) this.input.views = route.views
     this.showingWait = current?.nodes.some(n => n.status === 'blocked' && n.since)
     for (const id of this.slots.keys()) {
       if (!map.some(s => s.id === id)) this.slots.delete(id)
     }
     this.input.update(map, viewport(width, height), {
-      reduced: layoutOptions().reduce_motion, active: window()?.active,
+      session: !!(route?.session || this.entering), reduced: layoutOptions().reduce_motion, active: window()?.active,
     })
+    if (route?.returning) {
+      route.returning = false
+      this.entering = null
+      this.input.session = false
+      this.input.zoom = this.input.view?.selected?.address
+      cx.timer.after(0, cx => {
+        if (!route || route.session || this.entering) return
+        this.keyboard.focus()
+        this.input.zoom = null
+        cx.notify()
+      })
+    }
     return this.interact(root, zoom)
   }
 }

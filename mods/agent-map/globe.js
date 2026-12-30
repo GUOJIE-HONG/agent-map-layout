@@ -1,4 +1,5 @@
 import { div, image, PathBuilder } from 'gpui-kit'
+import { theme } from 'herdr'
 import { arrange, project } from './projection.js'
 import { labels } from './labels.js'
 import { position } from './chrome.js'
@@ -30,6 +31,21 @@ function bead({ node, x, y, r, z }) {
   return layers
 }
 
+function reveal({ x, y, node }, controls) {
+  const expanded = controls.zoom === node.address
+  const { width, height } = controls.frame
+  const motion = { duration: expanded ? 340 : 260, easing: 'ease-in-out' }
+  return div().id('reveal-' + node.address).absolute().bg(theme().background)
+    .left(expanded ? -4 : x).top(expanded ? -4 : y)
+    .w(expanded ? width + 8 : 0).h(expanded ? height + 8 : 0)
+    .rounded(7).border(1).border_color('#62FF99').opacity(expanded ? 0.94 : 0)
+    .overflow_hidden().flex().items_center().justify_center()
+    .child(div().font_semibold().text_size(20).truncate().child(node.name))
+    .child(div().ml(12).text_size(15).text_color('#A2C7AF').truncate().child(node.address))
+    .transition('width', motion).transition('height', motion)
+    .transition('left', motion).transition('top', motion).transition('opacity', motion)
+}
+
 function globe(space, frame, slots, controls, direction, press) {
   const mini = direction !== 0
   const view = controls.views.get(space.id)
@@ -59,6 +75,7 @@ function globe(space, frame, slots, controls, direction, press) {
       content.child(div().absolute().left(selected.x - r).top(selected.y - r)
         .size(r * 2).rounded(r).border(2).border_color('#75FFAD'))
     }
+    if (!controls.reduced) content.children(points.map(point => reveal(point, controls)))
   }
   if (!mini && !points.length) {
     content.child(div().absolute().left(0).top(y - 25).w(width).text_center().text_size(18).font_bold()

@@ -2,6 +2,12 @@
 
 Herdr 的原生球形工作區圖譜。從 layout 選單選取 **Agent Map** 即可開啟，選回原來的 layout 即可離開。每顆球代表一個 space，實線只連接同一個 space 內有直接委派關係的任務。滑鼠停在名稱上可查看完整標題、程式、狀態與 terminal 地址。
 
+## 進入與返回 session
+
+點選節點或名稱即可接續該 agent 的原生終端機。左上角「返回圖譜」會回到它所屬的工作區，保留原本的角度與選取位置。可在 Settings → Look 開啟「降低動態效果」，略過進出轉場。
+
+Herdr 0.1.21 的 `{ "agent": "focused" }` 區塊在目標結束時會自動改選其他 agent。為了避免輸入送錯，Agent Map 會先核對連線、完整 terminal 地址和 agent 身分，再用 Herdr 內嵌的滿版 dialog 顯示固定地址的 terminal 區塊，並以 `agent.focus` 同步選取。沒有獨立 pane 的子任務也能直接接收輸入。目標失效時會提示並收回圖譜，不會另開 shell。
+
 ## 安裝
 
 已在 macOS 27.3.1、Herdr App 0.1.21、hc 0.1.23 驗證。先安裝 Herdr App，另需 Node.js 22.7 以上執行安裝與測試。執行中的圖譜只使用 Herdr 內建的 JavaScript 與 GPUI Kit。

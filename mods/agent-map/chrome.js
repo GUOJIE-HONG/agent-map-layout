@@ -24,12 +24,34 @@ function arrow(direction, target, small) {
     .on_click(() => run(previous ? 'agent-map.previous' : 'agent-map.next'))
 }
 
-export function bar(root, map, current, width) {
+function sessionBar(root, { space, session }, width, small) {
+  const duplicate = space.nodes.some(n => n.name === session.name && n.address !== session.address)
+  const tool = duplicate ? session.app + ' · ' + session.address : session.app
+  const back = div().id('back').flex_none().flex().items_center().gap(8)
+    .px(9).h(38).rounded(7).cursor_pointer().hover(s => s.bg('#163524'))
+    .on_mouse_down('left', (_, cx) => cx.stop_propagation())
+    .on_click(() => run('agent-map.back')).accessibility_label('返回圖譜')
+    .child(div().text_size(21).child('←')).child('返回圖譜')
+  root.text_size(small ? 13 : 16).child(back)
+    .child(div().flex_none().border_l(1).border_color('#315341').pl(small ? 9 : 20)
+      .text_color(muted).max_w(width * 0.17).truncate().child(space.name))
+    .child(div().text_color(muted).child('›'))
+    .child(div().font_bold().min_w(0).max_w(width * 0.25).truncate()
+      .tooltip(session.name + ' · ' + session.address).child(session.name))
+    .child(div().text_color(muted).truncate().child(tool))
+}
+
+export function bar(root, map, current, width, active) {
   const os = window()
   const left = os?.platform === 'macos' && !os?.fullscreen ? 86 : 26
   const small = width < 950
   root.bg('#020C07').border_b(1).border_color('#1C3528')
     .flex().items_center().pl(left).gap(small ? 8 : 14)
+  if (active) {
+    sessionBar(root, active, width, small)
+    if (os?.buttons) root.child(windowControls())
+    return root
+  }
   if (width >= 760) root.child(image('mods/agent-map/mark.svg').w(30).h(30))
   root.child(div().font_bold().text_size(small ? 16 : 21).child('Agent Map'))
     .child(div().border_l(1).border_color('#315341').pl(small ? 9 : 19)
@@ -65,6 +87,7 @@ export function position(root, map, current, { width, height, radius, y }) {
     .children(map.map(space => div().w(space === current ? 20 : 5).h(5).rounded(4)
       .bg(space === current ? '#62FF99' : '#467450')))
   if (width > 400) guide.child(narrow ? '拖曳旋轉' : '球內按住拖曳旋轉')
+  if (!narrow) guide.child('點節點開啟 session')
   guide.child(dots)
   if (width > 400) guide.child(narrow ? '雙指橫滑換區' : '雙指左右滑動換工作區')
   return root.child(guide)
