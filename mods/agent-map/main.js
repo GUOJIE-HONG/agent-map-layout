@@ -57,6 +57,7 @@ export default class AgentMap extends View {
   }
 
   async close() {
+    this.exitTimer?.cancel()
     this.stopTracking?.()
     if (this.workspace) this.workspace.closed = true
     this.stopUsage?.()
@@ -91,6 +92,7 @@ export default class AgentMap extends View {
 
   enter(point, cx) {
     this.input.cancel()
+    if (!point.node.address) return this.requestFrame(cx)
     this.input.session = true
     const open = cx => {
       this.entering = null
@@ -168,6 +170,23 @@ export default class AgentMap extends View {
     return scene(root, controls, this.slots, press)
   }
 
+  // No further hook is required for a response to age out. The bar and
+  // globe have separate render contexts and must agree at the same deadline.
+  scheduleExit(map, now, cx) {
+    let next = Infinity
+    for (const space of map) {
+      for (const node of space.nodes) if (node.fadeAt < next) next = node.fadeAt
+    }
+    if (next === this.exitAt) return
+    this.exitAt = next
+    this.exitTimer?.cancel()
+    if (!Number.isFinite(next) || checking()) return
+    this.exitTimer = cx.timer.after(Math.max(1, next - now), cx => {
+      this.exitAt = undefined
+      if (window()?.visible) cx.notify()
+    })
+  }
+
   render(cx) {
     if (this.workspace) return this.workspace.render()
     if (this.toast) return agentToast(this.toast) ? div() : toast(this.toast, this)
@@ -175,6 +194,7 @@ export default class AgentMap extends View {
     const started = Date.now()
     const live = snapshot()
     const { map } = live
+    this.scheduleExit(map, started, cx)
     const current = map.find(space => space.active) ?? map[0]
     const colors = theme()
     const root = div().id('root').size_full().relative().overflow_hidden().bg(colors.canvas).text_color(colors.foreground)
@@ -193,7 +213,7 @@ export default class AgentMap extends View {
       this.alertBar?.stop()
       return root
     }
-    setAgentOrder(map.flatMap(space => space.nodes.map(node => node.address)))
+    setAgentOrder(map.flatMap(space => space.nodes.map(node => node.address).filter(Boolean)))
     if (route) this.input.views = route.views
     this.showingWait = current?.nodes.some(n => n.status === 'blocked' && n.since)
     for (const id of this.slots.keys()) {
@@ -217,11 +237,12 @@ export default class AgentMap extends View {
     this.interact(root, zoom)
     // GPUI transitions cannot scale painted paths. Only drive the visible,
     // moving projection, counting time already spent building this frame.
-    if (this.input.motion?.slide && !this.nextFrame && window()?.visible) {
+    const fading = current?.departing.length && !this.input.session
+    if ((this.input.motion?.slide || fading) && !this.nextFrame && window()?.visible) {
       const delay = Math.max(1, 16 - (Date.now() - started))
       this.nextFrame = cx.timer.after(delay, cx => {
         this.nextFrame = null
-        if (this.input.motion?.slide && window()?.visible) this.requestFrame(cx)
+        if ((this.input.motion?.slide || fading) && window()?.visible) this.requestFrame(cx)
       })
     }
     return root

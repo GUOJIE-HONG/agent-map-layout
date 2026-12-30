@@ -1,3 +1,5 @@
+import { isCore, nodeKey } from './graph.js'
+
 const clamp = (value, lo, hi) => Math.max(lo, Math.min(value, hi))
 
 export function viewport(width, height) {
@@ -9,7 +11,7 @@ export function viewport(width, height) {
 // Keep roots near the centre. Fan each branch towards its side of the globe,
 // retaining previous slots so that a status change never moves a sibling.
 export function arrange(nodes, previous = new Map()) {
-  const roots = nodes.filter(n => !n.parent)
+  const roots = nodes.filter(isCore)
   const coords = new Map()
   const columns = Math.min(roots.length, Math.ceil(Math.sqrt(roots.length * 1.6)))
   const rows = Math.ceil(roots.length / columns)
@@ -19,16 +21,18 @@ export function arrange(nodes, previous = new Map()) {
     const count = Math.min(roots.length - row * columns, columns)
     const x = (i % columns - (count - 1) / 2) * step
     const y = (row - (rows - 1) / 2) * step
-    coords.set(n.address, { x, y, z: 0, angle: Math.atan2(y, x), depth: 0 })
+    coords.set(nodeKey(n), { x, y, z: 0, angle: Math.atan2(y, x), depth: 0 })
   })
   for (const n of nodes) {
-    const old = previous.get(n.address)
-    if (n.parent && old?.parent === n.parent) coords.set(n.address, old)
+    const old = previous.get(nodeKey(n))
+    if (!isCore(n) && old && (n.kind === 'internal' || old.parent === n.parent)) {
+      coords.set(nodeKey(n), old.parent === n.parent ? old : { ...old, parent: n.parent })
+    }
   }
   // buildMap orders parents before their children, including children without panes.
   for (const n of nodes) {
-    if (coords.has(n.address)) continue
-    const parent = coords.get(n.parent)
+    if (coords.has(nodeKey(n))) continue
+    const parent = coords.get(n.parent) ?? { depth: 0 }
     const depth = parent.depth + 1
     const r = depth === 1 ? 0.70 : Math.min(0.91, 0.76 + depth * 0.05)
     const front = coords.size % 3 !== 0
@@ -49,7 +53,7 @@ export function arrange(nodes, previous = new Map()) {
         score = value
       }
     }
-    coords.set(n.address, best)
+    coords.set(nodeKey(n), best)
   }
   return coords
 }
@@ -70,18 +74,18 @@ function camera(frame, { yaw = 0, pitch = 0 } = {}) {
 
 export function project(nodes, coords, frame, view) {
   const rotate = camera(frame, view)
-  const roots = nodes.filter(n => !n.parent).length
+  const roots = nodes.filter(isCore).length
   const { radius } = frame
   const coreSize = clamp(radius * (roots < 3 ? 0.14 : 0.22 / Math.sqrt(roots)), 12, 51)
   return nodes.map(node => {
-    const p = coords.get(node.address)
+    const p = coords.get(nodeKey(node))
     // A row of roots seen edge-on would collapse into a single hit target.
     // Keep that central row facing the viewer as its branches turn in depth.
-    if (!node.parent) return { node, x: frame.x + p.x * radius, y: frame.y + p.y * radius, z: 0, r: coreSize }
+    if (isCore(node)) return { node, interactive: true, opacity: 1, x: frame.x + p.x * radius, y: frame.y + p.y * radius, z: 0, r: coreSize }
     const { x, y, z } = rotate(p)
     const size = radius * 0.063 * (1 + z * 0.75) + (node.status === 'blocked' ? 6 : 0)
     const r = clamp(size, 8, Math.min(32, coreSize * 0.8))
-    return { node, x, y, z, r }
+    return { node, x, y, z, r, interactive: node.opacity == null, opacity: node.opacity ?? 1 }
   }).sort((a, b) => a.z - b.z)
 }
 

@@ -33,9 +33,15 @@ function delegation(tool, hook) {
   return {}
 }
 
+export const fadeDuration = 1500
+
+export function fadeStart(child) {
+  if (child.stoppedAt == null) return child.removedAt
+  return Math.min(child.removedAt ?? Infinity, child.stoppedAt + 3000)
+}
+
 function expired(child, now) {
-  const fade = child.removedAt ?? child.stoppedAt + 3000
-  return now >= fade + 1500
+  return now >= fadeStart(child) + fadeDuration
 }
 
 export function recordHook(state, tool, terminal, hook, at) {
@@ -62,6 +68,17 @@ export function recordHook(state, tool, terminal, hook, at) {
     feed.sessions = feed.sessions.filter(s => s !== session || s.pid !== pid || s.created !== created)
     return
   }
+  // A successful delegation may reach the hook file before SubagentStart
+  // (the hook processes run concurrently). Fill gaps without rolling back
+  // a newer state, and only within the very same terminal and CLI session.
+  if (event === 'SubagentStart' && session?.pid === pid && session?.created === created) {
+    const existing = session.children.find(c => c.id === id)
+    if (existing && at < existing.at) {
+      existing.started = Math.min(existing.started, at)
+      if (identifier(hook.agent_type)) existing.role ??= hook.agent_type
+      return
+    }
+  }
   if (feed.sessions.some(s => s.address === address && s.started > at)) return
   feed.sessions = feed.sessions.filter(s => s.address !== address ||
     (s.created === created && s.pid === pid && (event !== 'SessionStart' || s.session === owner)))
@@ -70,6 +87,18 @@ export function recordHook(state, tool, terminal, hook, at) {
   if (!session) {
     session = { address, created, pid, started: at, session: owner, children: [], activities: [] }
     feed.sessions.push(session)
+  }
+  // A report with no session can still identify a specific child in
+  // this process. Transfer that child only, never workspace-only activity.
+  if (id) {
+    const other = feed.sessions.find(s => s !== session && s.address === address &&
+      (!owner || !s.session) && s.children.some(c => c.id === id))
+    if (other) {
+      if (owner) {
+        const index = other.children.findIndex(c => c.id === id)
+        session.children.push(...other.children.splice(index, 1))
+      } else session = other
+    }
   }
   if (kind) {
     const call = identifier(hook.tool_use_id)

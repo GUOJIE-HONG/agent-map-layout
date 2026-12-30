@@ -1,4 +1,4 @@
-import { terminalLabel } from './graph.js'
+import { nodeKey, terminalLabel } from './graph.js'
 
 function connected(address, machines) {
   const machine = address.includes('/') ? address.split('/')[0] : null
@@ -6,7 +6,7 @@ function connected(address, machines) {
 }
 
 function sameAgent(node, other) {
-  return other && node.address === other.address && node.space === other.space &&
+  return other && nodeKey(node) === nodeKey(other) && node.space === other.space &&
     node.created === other.created && node.program === other.program
 }
 
@@ -14,13 +14,16 @@ export function sameSession(node, target) {
   return sameAgent(node, target) && node.generation === target.generation
 }
 
-export function selection({ address, space, created, program, generation }) {
-  return { address, space, created, program, generation }
+export function selection({ key, address, space, created, program, generation }) {
+  const target = { address, space, created, program, generation }
+  if (key) target.key = key
+  return target
 }
 
 function resolve(target, { map, terminals, machines }, route) {
   const space = map.find(s => s.id === target.space)
   const node = space?.nodes.find(n => sameSession(n, target))
+  if (!target.address) return { space, warning: '這個子代理沒有獨立終端機。' }
   const terminal = terminals.find(t => t.address === target.address)
   let warning
   if (!connected(target.address, machines)) warning = '目前無法連線至這個 session。'
@@ -58,10 +61,11 @@ export class SessionRoute {
         if (connected(shell.address, live.machines)) shells.set(shell.address, shell)
       }
       for (const node of space.nodes) {
-        const previous = this.generations.get(node.address)
+        const key = nodeKey(node)
+        const previous = this.generations.get(key)
         const replaced = node.pid && previous?.pid && node.pid !== previous.pid
         node.generation = !replaced && sameAgent(node, previous) ? previous.generation : ++this.serial
-        if (connected(node.address, live.machines)) next.set(node.address, node)
+        if (connected(node.address ?? node.host, live.machines)) next.set(key, node)
       }
     }
     const session = this.session

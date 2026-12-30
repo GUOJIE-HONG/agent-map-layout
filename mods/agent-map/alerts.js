@@ -1,5 +1,7 @@
+import { nodeKey } from './graph.js'
+
 function identity(node) {
-  return JSON.stringify([node.address, node.created, node.program])
+  return JSON.stringify([nodeKey(node), node.created, node.program])
 }
 
 // Keep the corner available even when no notice is visible. A new alert

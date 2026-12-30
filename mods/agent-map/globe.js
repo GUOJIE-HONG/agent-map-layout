@@ -1,5 +1,6 @@
 import { div, image, PathBuilder } from 'gpui-kit'
 import { theme } from 'herdr'
+import { isCore, nodeKey } from './graph.js'
 import { arrange, project } from './projection.js'
 import { surface } from './surface.js'
 import { labels } from './labels.js'
@@ -12,24 +13,29 @@ const asset = (file, x, y, w, h = w) => image('mods/agent-map/' + file)
 function link(point, parent) {
   const { x, y, z, node } = point
   const urgent = node.status === 'blocked'
-  const path = PathBuilder.stroke(urgent ? 1.9 : z < -0.14 ? 1 : 1.45)
-    .move_to(parent.x, parent.y).line_to(x, y).build()
-  const color = urgent ? '#CBFFDC' : z < -0.14 ? '#43B87999' : '#3AF888DD'
+  const stroke = PathBuilder.stroke(urgent ? 1.9 : z < -0.14 ? 1 : 1.45)
+  if (node.relation === 'ownership') stroke.dash_array([7, 6])
+  const path = stroke.move_to(parent.x, parent.y).line_to(x, y).build()
+  const opacity = Math.min(point.opacity, parent.opacity)
+  // GPUI's painted paths ignore element opacity. Fade the stroke color itself.
+  const rgb = urgent ? '#CBFFDC' : z < -0.14 ? '#43B879' : '#3AF888'
+  const alpha = Math.round(opacity * (urgent ? 255 : z < -0.14 ? 153 : 221))
+  const color = rgb + alpha.toString(16).padStart(2, '0')
   const size = urgent ? 5 : 3
   return [
     globalThis.window.paint_path(path, color).absolute().inset_0(),
-    div().absolute().size(size).rounded(size).bg(urgent ? '#FFFFFF' : '#87FFB8')
+    div().absolute().size(size).rounded(size).opacity(opacity).bg(urgent ? '#FFFFFF' : '#87FFB8')
       .left(parent.x * 0.41 + x * 0.59 - size / 2).top(parent.y * 0.41 + y * 0.59 - size / 2),
   ]
 }
 
-function bead({ node, x, y, r, z }) {
-  const root = !node.parent
+function bead({ node, x, y, r, z, opacity }) {
+  const root = isCore(node)
   const dim = z < -0.17 && node.status === 'working'
   const body = asset((dim || node.status === 'unknown' ? 'idle' : node.status) + '.svg', x, y, root ? 2 * r : 4.16 * r)
   const layers = []
   if (root) layers.push(asset('core.svg', x, y, r * 4.16).opacity(node.status === 'idle' ? 0.68 : 1))
-  layers.push(body.opacity(dim ? 0.8 : 1))
+  layers.push(body.opacity(opacity * (dim ? 0.8 : 1)))
   return layers
 }
 
@@ -53,21 +59,23 @@ function globe({ space, x: centre, radius, distance }, slots, controls, press) {
   const frame = { ...controls.frame, radius }
   const view = controls.views.get(space.id)
   const { width, x, y } = frame
-  const coords = arrange(space.nodes, slots.get(space.id))
+  const nodes = space.departing.length ? space.nodes.concat(space.departing) : space.nodes
+  const coords = arrange(nodes, slots.get(space.id))
   slots.set(space.id, coords)
-  const points = project(space.nodes, coords, frame, view)
-  const byAddress = new Map(points.map(p => [p.node.address, p]))
+  const points = project(nodes, coords, frame, view)
+  const byKey = new Map(points.map(p => [nodeKey(p.node), p]))
   // The paths, glyphs and nodes all use the same projection on every frame.
   const content = div().id('globe-' + space.id).absolute().left(centre - x).top(0).size_full()
     .opacity(1 - 0.51 * Math.min(1, distance)).child(asset('sphere.png', x, y, radius * 800 / 330))
     .children(surface(frame, view, centre))
   for (const point of points) {
-    if (point.node.parent) content.children(link(point, byAddress.get(point.node.parent)))
+    const parent = byKey.get(point.node.parent)
+    if (parent) content.children(link(point, parent))
   }
   for (const point of points) content.children(bead(point))
   if (distance < 1) {
     const details = div().absolute().inset_0().opacity(1 - distance)
-    const layout = distance ? project(space.nodes, coords, controls.frame, view) : points
+    const layout = distance ? project(nodes, coords, controls.frame, view) : points
     details.children(labels(layout, controls.frame, points, colors))
     const selected = points.find(p => sameSession(p.node, view.selected))
     if (selected) {
@@ -84,8 +92,8 @@ function globe({ space, x: centre, radius, distance }, slots, controls, press) {
     content.child(details)
   }
   if (space === controls.current) {
-    content.on_mouse_down('left', (event, cx) => press(event, cx, points))
-    if (!controls.reduced) content.children(points.map(point => reveal(point, controls, colors)))
+    content.on_mouse_down('left', (event, cx) => press(event, cx, points.filter(p => p.interactive)))
+    if (!controls.reduced) content.children(points.filter(p => p.node.address).map(point => reveal(point, controls, colors)))
   }
   return content
 }
