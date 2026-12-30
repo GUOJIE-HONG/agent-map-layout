@@ -8,6 +8,12 @@ Herdr 的原生球形工作區圖譜。從 layout 選單選取 **Agent Map** 即
 
 Herdr 0.1.21 的 `{ "agent": "focused" }` 區塊在目標結束時會自動改選其他 agent。為了避免輸入送錯，Agent Map 會先核對連線、完整 terminal 地址和 agent 身分，再用 Herdr 內嵌的滿版 dialog 顯示固定地址的 terminal 區塊，並以 `agent.focus` 同步選取。沒有獨立 pane 的子任務也能直接接收輸入。目標失效時會提示並收回圖譜，不會另開 shell。
 
+## 短通知
+
+開啟圖譜後，任何工作區的任務新進入「需要處理」時，右上角會顯示約五秒的通知。多項提醒依序出現，游標停留或鍵盤焦點在通知內時會暫停倒數。點「開啟 session」可前往原任務，按 × 或等待通知消失都會保留節點狀態。任務完成時只更新節點。
+
+只有 Agent Map 會取代 Herdr 的任務提醒，原生音效仍依 Herdr 設定播放。其他通知保留操作與完整文字提示。主動把鍵盤焦點移入通知再關閉時，Herdr 0.1.21 需要重新附掛同一個 terminal 檢視才能恢復輸入，捲動位置可能改變。
+
 ## 安裝
 
 已在 macOS 27.3.1、Herdr App 0.1.21、hc 0.1.23 驗證。先安裝 Herdr App，另需 Node.js 22.7 以上執行安裝與測試。執行中的圖譜只使用 Herdr 內建的 JavaScript 與 GPUI Kit。

@@ -9,6 +9,7 @@
   "colors": { "background": "#080C0A", "foreground": "#EDFFF3" },
   "terminal_padding": [20, 14],
   "titlebar": "none",
+  "toast": "agent-map",
   "options": {
     "reduce_motion": { "kind": "switch", "label": "降低動態效果", "default": false }
   },
