@@ -99,3 +99,90 @@ test('同一地址的新 session 可另行提示，不以新身分取代舊通�
   assert.equal(alerts.act(first, 'open', 3).created, 42)
   assert.equal(alerts.update(replacement, 4).node.created, 99)
 })
+
+test('共用終端機的同名子代理可分別暫停及查看詳情，解除後才再次提醒同一代理', () => {
+  const alerts = new Alerts()
+  const child = (number, status) => ({
+    ...agent, kind: 'internal', address: null, host: 't7', key: 'child-' + number,
+    status, number, role: 'Explore', task: '檢查',
+  })
+  const update = (at, first = 'blocked', second = 'blocked') => alerts.update([
+    { id: 'demo', name: 'Atlas', nodes: [child(1, first), child(2, second)] },
+  ], at)
+  update(0, 'working', 'working')
+  const one = update(100)
+  assert.equal(one.action, '查看詳情')
+  assert.match(one.name, /Explore #1/)
+  alerts.hold(one, { hover: true }, 1000)
+  alerts.hold(one, { hover: false, focus: true }, 6000)
+  assert.equal(update(7000), one)
+  alerts.hold(one, { focus: false }, 7200)
+  assert.equal(update(11299), one)
+  const two = update(11300)
+  assert.match(two.name, /Explore #2/)
+  assert.equal(alerts.act(one, 'open', 11301), undefined)
+  assert.equal(alerts.act(two, 'open', 11302).key, 'child-2')
+  assert.equal(update(12000), undefined)
+  assert.equal(update(12100, 'working'), undefined)
+  assert.equal(update(12200).node.key, 'child-1')
+})
+
+test('沒有獨立 pane 的子代理可開啟 session，過期按鈕即使早於下一個計時更新也不能開任何工作', () => {
+  const alerts = new Alerts()
+  alerts.update(map('idle'), 0)
+  const other = { ...agent, address: 'lab/t2', space: 'guide', parent: 'lab/t1', pane: null, status: 'blocked' }
+  const notice = alerts.update(map('working', [other]), 1)
+  assert.equal(notice.action, '開啟 session')
+  alerts.update(map('blocked', [other]), 2)
+  assert.equal(alerts.act(notice, 'open', 5001), undefined)
+  assert.equal(alerts.current.node.address, 't7')
+})
+
+test('第一次讀入追蹤檔時已需要處理的子代理不重播，Herdr 代理的提醒仍可使用', () => {
+  const alerts = new Alerts()
+  const pending = { ...agent, address: null, key: 'a', host: 't7', kind: 'internal', status: 'blocked' }
+  alerts.update(map('working'), 0, false)
+  const first = alerts.update(map('blocked', [pending]), 100, true)
+  assert.equal(first.node.address, 't7')
+  alerts.act(first, 'dismiss', 150)
+  assert.equal(alerts.update(map('blocked', [pending]), 200, true), undefined)
+  alerts.update(map('blocked', [{ ...pending, status: 'working' }]), 300, true)
+  assert.equal(alerts.update(map('blocked', [pending]), 400, true).node.key, 'a')
+})
+
+test('同終端機程序重啟，兩次需要處理各自提醒，原提示的目標不會被換掉', () => {
+  const alerts = new Alerts()
+  const working = map('working')
+  const first = map('blocked')
+  const second = map('blocked')
+  first[0].nodes[0].pid = 100
+  second[0].nodes[0].pid = 200
+  second[0].nodes[0].generation = 2
+  alerts.update(working, 0)
+  const old = alerts.update(first, 100)
+  assert.equal(alerts.update(second, 200), old)
+  assert.equal(alerts.act(old, 'open', 300).pid, 100)
+  assert.equal(alerts.current?.node.pid, 200)
+})
+
+test('App 冷啟動先收到空工作區，延後載入的舊狀態不通知，新的提醒仍能辨認同名終端機', () => {
+  const alerts = new Alerts()
+  alerts.update([], 1000)
+  const existing = map('blocked')
+  existing[0].nodes[0].since = 950
+  assert.equal(alerts.update(existing, 1100), undefined)
+  const next = { ...agent, address: 't8', status: 'blocked', since: 1200 }
+  existing[0].nodes.push(next)
+  const notice = alerts.update(existing, 1210)
+  assert.match(notice.name, /t8/)
+})
+
+test('Herdr 的 since 若沿用首次回報時間，已觀察到解除後重新需要處理仍會提醒', () => {
+  const alerts = new Alerts()
+  const old = map('blocked')
+  old[0].nodes[0].since = 100
+  alerts.update([], 200)
+  assert.equal(alerts.update(old, 300), undefined)
+  alerts.update(map('working'), 400)
+  assert.equal(alerts.update(old, 500)?.node.address, 't7')
+})

@@ -9,6 +9,7 @@ import { scene } from './globe.js'
 import { watchTracking } from './tracking-feed.js'
 import { MapInput } from './gestures.js'
 import { WorkspaceDialog } from './workspace.js'
+import { detailsPanel } from './details.js'
 
 export default class AgentMap extends View {
   init(_props, cx) {
@@ -57,6 +58,7 @@ export default class AgentMap extends View {
   }
 
   async close() {
+    this.detailTimer?.cancel()
     this.exitTimer?.cancel()
     this.stopTracking?.()
     if (this.workspace) this.workspace.closed = true
@@ -92,7 +94,10 @@ export default class AgentMap extends View {
 
   enter(point, cx) {
     this.input.cancel()
-    if (!point.node.address) return this.requestFrame(cx)
+    if (!point.node.address) {
+      openSession(point.node)
+      return this.requestFrame(cx)
+    }
     this.input.session = true
     const open = cx => {
       this.entering = null
@@ -208,7 +213,7 @@ export default class AgentMap extends View {
     if (props()?.part === 'bar') {
       bar(root, map, current, width, sessionHeader(live, this.overlay), this.navigation?.usage.rows, live.tracking)
       if (this.alertBar && (this.overlay || null) === (route?.overlay || null)) {
-        return this.alertBar.render(root, map, width, cx)
+        return this.alertBar.render(root, live, width, cx)
       }
       this.alertBar?.stop()
       return root
@@ -219,7 +224,16 @@ export default class AgentMap extends View {
     for (const id of this.slots.keys()) {
       if (!map.some(s => s.id === id)) this.slots.delete(id)
     }
-    this.input.update(map, viewport(width, height), {
+    const reading = route?.details
+    const removed = reading && !map.some(s => s.id === reading.target.space)
+    const details = reading && (removed || reading.target.space === current?.id) ? reading : null
+    // Closing a host can also remove its entire workspace. Keep the last
+    // details readable and don't leave input on Herdr's replacement pane.
+    if (removed && this.input.current?.id === reading.target.space) run('agent-map.resume')
+    const panel = details ? Math.min(320, Math.max(180, Math.round(width * 0.34))) : 0
+    const frame = viewport(width - panel, height)
+    if (details) frame.windowWidth = width
+    this.input.update(map, frame, {
       session: !!(route?.session || this.entering), reduced: layoutOptions().reduce_motion, active: window()?.active,
     })
     if (route?.returning) {
@@ -234,7 +248,22 @@ export default class AgentMap extends View {
         cx.notify()
       })
     }
-    this.interact(root, zoom)
+    if (details) {
+      const graph = div().absolute().left(0).top(0).w(width - panel).h_full().overflow_hidden()
+      this.interact(graph, zoom)
+      root.child(graph)
+      root.child(detailsPanel(details, panel, width, height, cx => {
+        route?.closeDetails()
+        this.keyboard.focus()
+        cx.notify()
+      }))
+      if (!checking() && !details.ended && !this.detailTimer && window()?.visible) {
+        this.detailTimer = cx.timer.after(1000, cx => {
+          this.detailTimer = null
+          if (route?.details && !route.session && window()?.visible) this.requestFrame(cx)
+        })
+      }
+    } else this.interact(root, zoom)
     // GPUI transitions cannot scale painted paths. Only drive the visible,
     // moving projection, counting time already spent building this frame.
     const fading = current?.departing.length && !this.input.session
