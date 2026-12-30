@@ -26,7 +26,7 @@ function link(point, parent) {
 function bead({ node, x, y, r, z }) {
   const root = !node.parent
   const dim = z < -0.17 && node.status === 'working'
-  const body = asset((dim ? 'idle' : node.status) + '.svg', x, y, root ? 2 * r : 4.16 * r)
+  const body = asset((dim || node.status === 'unknown' ? 'idle' : node.status) + '.svg', x, y, root ? 2 * r : 4.16 * r)
   const layers = []
   if (root) layers.push(asset('core.svg', x, y, r * 4.16).opacity(node.status === 'idle' ? 0.68 : 1))
   layers.push(body.opacity(dim ? 0.8 : 1))
@@ -79,7 +79,7 @@ function globe({ space, x: centre, radius, distance }, slots, controls, press) {
       details.child(div().absolute().left(0).top(y - 25).w(width).text_center().text_size(18).font_bold()
         .child('這個工作區沒有可用的 agent'))
         .child(div().absolute().left(0).top(y + 8).w(width).text_center().text_size(14).text_color(colors.muted)
-          .child('切換工作區，或從 layout 選單回到原本的配置'))
+          .child('從下方新增 Agent，或開啟 Terminal'))
     }
     content.child(details)
   }
@@ -97,7 +97,7 @@ export function scene(root, controls, slots, press) {
   root.child(asset('rain.png', width / 2, height / 2, scale * 1440, scale * 900))
   if (!current) {
     return root.flex().items_center().justify_center()
-      .child('目前沒有工作區，請從 layout 選單返回原本的配置並新增工作區')
+      .child('目前沒有工作區，點頂列的「＋」選擇專案資料夾')
   }
   for (const page of controls.globes()) root.child(globe(page, slots, controls, press))
   return position(root, map, current, frame)

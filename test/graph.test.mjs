@@ -144,3 +144,21 @@ test('terminal 已換成另一個工具，即使舊的 agent 清單還在也要�
   ])
   assert.deepEqual([node.app, node.program], ['Claude Code', 'claude'])
 })
+
+test('普通終端機只列入自己的工作區，手動啟動主代理和回到 shell 會更新兩份清單', () => {
+  const shell = address => terminal(address, {
+    labels: { 'herdr.space': 's2', 'herdr.tab': 'tab1' },
+    status: null, program: { key: 'shell', name: 'zsh', shell: true, agent: false },
+  })
+  const read = t => {
+    const map = buildMap({ spaces, agents: [agent('t1'), agent('t2')], terminals: [
+      terminal('t1'), t, shell('t3'), { ...shell('t4'), state: 'finished' },
+      { ...shell('t5'), labels: null }, { ...shell('lab/t3'), labels: { 'herdr.space': 's1' } },
+    ] })
+    return map.map(s => [s.nodes.map(n => n.address), s.shells.map(t => t.address)])
+  }
+  const idle = [[[], []], [['t1'], ['t2', 't3']], [[], ['lab/t3']]]
+  assert.deepEqual(read(shell('t2')), idle)
+  assert.deepEqual(read(terminal('t2')), [[[], []], [['t1', 't2'], ['t3']], [[], ['lab/t3']]])
+  assert.deepEqual(read(shell('t2')), idle)
+})

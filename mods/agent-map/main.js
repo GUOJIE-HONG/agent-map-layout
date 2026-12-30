@@ -7,9 +7,14 @@ import { bar } from './chrome.js'
 import { viewport } from './projection.js'
 import { scene } from './globe.js'
 import { MapInput } from './gestures.js'
+import { WorkspaceDialog } from './workspace.js'
 
 export default class AgentMap extends View {
   init(_props, cx) {
+    if (props()?.part === 'workspace') {
+      this.workspace = new WorkspaceDialog(props())
+      return
+    }
     if (props()?.part === 'bar') {
       this.overlay = props().overlay
       this.navigation = this.overlay ? route : startNavigation(cx)
@@ -49,6 +54,7 @@ export default class AgentMap extends View {
   }
 
   async close() {
+    if (this.workspace) this.workspace.closed = true
     this.stopUsage?.()
     this.alertBar?.stop()
     if (this.navigation) closeBar(this.navigation, this.overlay)
@@ -159,6 +165,7 @@ export default class AgentMap extends View {
   }
 
   render(cx) {
+    if (this.workspace) return this.workspace.render()
     if (this.toast) return agentToast(this.toast) ? div() : toast(this.toast, this)
     this.framePending = false
     const started = Date.now()
@@ -192,10 +199,10 @@ export default class AgentMap extends View {
       session: !!(route?.session || this.entering), reduced: layoutOptions().reduce_motion, active: window()?.active,
     })
     if (route?.returning) {
+      this.input.zoom = route.returning.reveal
       route.returning = false
       this.entering = null
       this.input.session = false
-      this.input.zoom = this.input.view?.selected
       cx.timer.after(0, cx => {
         if (!route || route.session || this.entering) return
         this.keyboard.focus()

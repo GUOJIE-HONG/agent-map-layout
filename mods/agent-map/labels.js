@@ -1,7 +1,7 @@
 import { div, image } from 'gpui-kit'
 import { noticeFrame } from './alerts.js'
 
-const statuses = { working: '執行中', blocked: '需要處理', done: '已完成', idle: '閒置' }
+const statuses = { working: '執行中', blocked: '需要處理', done: '已完成', idle: '閒置', unknown: '尚無狀態' }
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(v, hi))
 
 function statusText({ status, since }) {

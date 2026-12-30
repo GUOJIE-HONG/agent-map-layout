@@ -63,12 +63,12 @@ export function openSession(target, onUnavailable) {
   // With the dialog already holding the keyboard, update the underlying
   // workspace and agent selection without handing input to a model pane.
   if (!space.active) run('space.select', { id: space.id })
-  run('agent.focus', { terminal: session.address })
+  if (session.kind !== 'terminal') run('agent.focus', { terminal: session.address })
   return true
 }
 
-function showMap({ space, warning }) {
-  route.returning = true
+function showMap({ space, warning, reveal }) {
+  route.returning = { reveal }
   dismiss()
   if (space && !space.active) run('space.select', { id: space.id })
   run('agent-map.resume')
