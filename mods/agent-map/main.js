@@ -1,6 +1,8 @@
 import { View, div } from 'gpui-kit'
-import { props, settings, window, checking, layoutOptions, nextCommand, run } from 'herdr'
+import { closeOverlay, props, settings, window, checking, layoutOptions, nextCommand, run } from 'herdr'
 import { back, closeBar, openSession, route, sessionHeader, snapshot, startNavigation } from './navigation.js'
+import { AlertBar } from './alert-view.js'
+import { agentToast, toast } from './toast.js'
 import { bar } from './chrome.js'
 import { watchUsage } from './usage-bar.js'
 import { viewport } from './projection.js'
@@ -13,10 +15,16 @@ export default class AgentMap extends View {
       this.overlay = props().overlay
       this.navigation = this.overlay ? route : startNavigation()
       watchUsage(cx, this.overlay)
+      if (this.navigation) this.alertBar = new AlertBar(this.navigation, cx)
       if (this.overlay) return
       if (!checking()) cx.spawn(async () => {
         for (;;) if (await nextCommand() === 'back') back()
       })
+      return
+    }
+    if (props()?.overlay && typeof props().title === 'string') {
+      this.toast = props()
+      if (agentToast(this.toast)) closeOverlay(this.toast.overlay)
       return
     }
     this.slots = new Map()
@@ -42,6 +50,7 @@ export default class AgentMap extends View {
   }
 
   async close() {
+    this.alertBar?.stop()
     if (this.navigation) closeBar(this.navigation, this.overlay)
   }
 
@@ -141,6 +150,7 @@ export default class AgentMap extends View {
   }
 
   render(cx) {
+    if (this.toast) return agentToast(this.toast) ? div() : toast(this.toast, this)
     const live = snapshot()
     const { map } = live
     const current = map.find(space => space.active) ?? map[0]
@@ -152,7 +162,14 @@ export default class AgentMap extends View {
     const zoom = settings().zoom || 1
     const width = this.size ? this.size.width / zoom : 1240
     const height = this.size ? this.size.height / zoom : 734
-    if (props()?.part === 'bar') return bar(root, map, current, width, sessionHeader(live, this.overlay))
+    if (props()?.part === 'bar') {
+      bar(root, map, current, width, sessionHeader(live, this.overlay))
+      if (this.alertBar && (this.overlay || null) === (route?.overlay || null)) {
+        return this.alertBar.render(root, map, width, cx)
+      }
+      this.alertBar?.stop()
+      return root
+    }
     if (route) this.input.views = route.views
     this.showingWait = current?.nodes.some(n => n.status === 'blocked' && n.since)
     for (const id of this.slots.keys()) {

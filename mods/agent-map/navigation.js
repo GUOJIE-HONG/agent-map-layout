@@ -29,9 +29,11 @@ function dismiss() {
 }
 
 // Both node clicks and explicit notification actions supply the original node.
-export function openSession(target) {
+export function openSession(target, onUnavailable) {
   const { session, space, warning } = route.open(target, snapshot())
   if (warning) {
+    // Restore a focused notification's source before drawing the warning above it.
+    onUnavailable?.()
     warn(warning)
     return false
   }

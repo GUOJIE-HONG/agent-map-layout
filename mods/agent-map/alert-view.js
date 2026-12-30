@@ -1,0 +1,86 @@
+import { div, image } from 'gpui-kit'
+import { Popup } from 'gpui-base'
+import { run } from 'herdr'
+import { Alerts } from './alerts.js'
+import { openSession, route } from './navigation.js'
+
+// The two bars share one queue. Only the visible bar mounts a Popup, which
+// can paint beyond its bounds without opening a keyboard-owning dialog.
+export class AlertBar {
+  constructor(route, cx) {
+    this.alerts = route.alerts ??= new Alerts()
+    this.open = cx.focus_handle()
+    this.dismiss = cx.focus_handle()
+  }
+
+  stop() {
+    this.timer?.cancel()
+    this.timer = null
+    if (this.notice) this.alerts.hold(this.notice, { hover: false, focus: false }, Date.now())
+    this.notice = null
+  }
+
+  focused() {
+    return this.open.is_focused() || this.dismiss.is_focused()
+  }
+
+  restoreFocus() {
+    // Dismissing a focused control leaves Herdr's dialog frame holding
+    // the keyboard. Reattach its exact terminal, never the model pane.
+    if (route?.session) openSession(route.session)
+    else run('agent-map.resume')
+  }
+
+  render(root, map, width, cx) {
+    const notice = this.alerts.update(map, Date.now())
+    if (this.notice && this.notice !== notice) {
+      if (!notice && this.focused()) this.restoreFocus()
+      this.stop()
+    }
+    if (!notice) return root
+    this.notice = notice
+    this.timer ??= cx.timer.every(100, cx => {
+      const focus = this.focused()
+      const now = Date.now()
+      this.alerts.hold(notice, { focus }, now)
+      if (this.alerts.tick(now) !== notice) cx.notify()
+    })
+    const activate = (action, cx) => {
+      if (this.alerts.current !== notice) return
+      const target = this.alerts.act(notice, action, Date.now())
+      this.stop()
+      const restore = this.focused() ? () => this.restoreFocus() : undefined
+      if (target) openSession(target, restore)
+      else restore?.()
+      cx.notify()
+    }
+    const control = (action, label) => div().id('notice-' + action)
+      .accessibility_label(label).cursor_pointer().track_focus(this[action]).tab_stop(true)
+      .hover(s => s.bg('#154326')).focus(s => s.bg('#154326'))
+      .on_mouse_down('left', (_, cx) => cx.stop_propagation())
+      .on_click((_, cx) => activate(action, cx))
+      .on_key_down(({ key }, cx) => {
+        if (key !== 'enter' && key !== 'space' && key !== 'escape') return
+        cx.stop_propagation()
+        activate(key === 'escape' ? 'dismiss' : action, cx)
+      })
+    const title = notice.space + ' · 需要處理'
+    const name = notice.node.name
+    const card = div().id('notice').flex().items_center().w(Math.min(374, width - 32))
+      .bg('#07170F').text_color('#EAFFF0').border(1).border_color('#396C4D')
+      .rounded(13).overflow_hidden()
+      .on_hover((hover, cx) => this.alerts.hold(notice, { hover }, Date.now()))
+      .child(control('open', title + ' · ' + name + ' · 開啟 session')
+        .flex_1().min_w(0).flex().items_center().gap(9).px(12).py(13)
+        .child(image('mods/agent-map/blocked.svg').size(33).flex_none())
+        .child(div().flex_1().min_w(0).flex().flex_col().gap(2)
+          .child(div().truncate().text_size(13).text_color('#AFE2C0').child(title))
+          .child(div().truncate().text_size(16).font_bold().child(name)))
+        .child(div().flex_none().text_size(13).text_color('#62FF99').child('開啟 session ↗')))
+      .child(control('dismiss', '關閉通知').flex_none().size(32).mr(6).rounded(16)
+        .flex().items_center().justify_center().text_size(19).text_color('#B7CFBF').child('×'))
+    return root.child(div().absolute().right(width < 570 ? 12 : 24).bottom(0).size(1)
+      .child(Popup.new('agent-alert', div().size(1)).anchor('top_right')
+        .content(div().pt(16).child(card))))
+  }
+}
