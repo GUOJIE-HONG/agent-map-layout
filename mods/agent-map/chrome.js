@@ -12,6 +12,18 @@ function windowControls() {
         .on_click(() => run('window.' + action)).child(symbol)))
 }
 
+function arrow(direction, target, small) {
+  const previous = direction < 0
+  const hint = previous ? '上一個工作區' : '下一個工作區'
+  const button = div().id(previous ? 'previous' : 'next').size(small ? 30 : 38).flex_none()
+    .flex().items_center().justify_center().text_size(small ? 23 : 27).rounded(8)
+    .accessibility_label(hint).on_mouse_down('left', (_, cx) => cx.stop_propagation())
+    .child(previous ? '‹' : '›')
+  if (!target) return button.opacity(0.27)
+  return button.tooltip(hint + ' · ' + target.name).cursor_pointer().hover(s => s.bg('#163524'))
+    .on_click(() => run(previous ? 'agent-map.previous' : 'agent-map.next'))
+}
+
 export function bar(root, map, current, width) {
   const os = window()
   const left = os?.platform === 'macos' && !os?.fullscreen ? 86 : 26
@@ -24,11 +36,13 @@ export function bar(root, map, current, width) {
       .text_size(small ? 12 : 14).text_color(muted).child((current?.nodes.length ?? 0) + ' 個 agent'))
 
   const index = map.indexOf(current)
-  const trackWidth = Math.min(340, width * 0.31)
+  const trackWidth = Math.min(400, width * (small ? 0.37 : 0.35))
   const track = div().absolute().left((width - trackWidth) / 2).w(trackWidth)
     .flex().items_center().justify_center().gap(small ? 7 : 14)
-  track.child(div().font_bold().text_size(small ? 17 : 23).truncate().child(current?.name ?? '沒有工作區'))
+  track.child(arrow(-1, map[index - 1], small))
+  track.child(div().min_w(0).font_bold().text_size(small ? 17 : 23).truncate().child(current?.name ?? '沒有工作區'))
   if (current) track.child(div().flex_none().text_size(14).text_color(muted).child((index + 1) + ' / ' + map.length))
+  track.child(arrow(1, map[index + 1], small))
   root.child(track)
   if (os?.buttons) root.child(windowControls())
   return root
@@ -44,7 +58,14 @@ export function position(root, map, current, { width, height, radius, y }) {
       .text_color(muted).font_semibold().text_size(width < 760 ? 13 : 15).truncate().child(neighbor.name)
     root.child(direction < 0 ? title.left(inset) : title.right(inset))
   }
-  return root.child(div().absolute().bottom(28).w_full().flex().items_center().justify_center().gap(8)
+  const narrow = width < 760
+  const guide = div().absolute().bottom(20).w_full().flex().items_center().justify_center()
+    .gap(narrow ? 12 : 24).text_size(narrow ? 12 : 13).text_color(muted)
+  const dots = div().flex().items_center().gap(8)
     .children(map.map(space => div().w(space === current ? 20 : 5).h(5).rounded(4)
-      .bg(space === current ? '#62FF99' : '#467450'))))
+      .bg(space === current ? '#62FF99' : '#467450')))
+  if (width > 400) guide.child(narrow ? '拖曳旋轉' : '球內按住拖曳旋轉')
+  guide.child(dots)
+  if (width > 400) guide.child(narrow ? '雙指橫滑換區' : '雙指左右滑動換工作區')
+  return root.child(guide)
 }

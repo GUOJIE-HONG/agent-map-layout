@@ -30,19 +30,36 @@ function bead({ node, x, y, r, z }) {
   return layers
 }
 
-function globe(space, frame, slots, mini) {
+function globe(space, frame, slots, controls, direction, press) {
+  const mini = direction !== 0
+  const view = controls.views.get(space.id)
   const { width, x, y, radius } = frame
   const coords = arrange(space.nodes, slots.get(space.id))
   slots.set(space.id, coords)
-  const points = project(space.nodes, coords, frame)
+  const points = project(space.nodes, coords, frame, view)
   const byAddress = new Map(points.map(p => [p.node.address, p]))
-  const content = div().absolute().inset_0().opacity(mini ? 0.49 : 1)
-    .child(asset('sphere.png', x, y, radius * 800 / 330))
+  const offset = direction * (x + controls.frame.radius * 0.1) + controls.preview
+  // The same retained element moves between the centre and the two sides.
+  // GPUI retargets the transition if the next gesture arrives mid-slide.
+  const content = div().id('globe-' + space.id).absolute().left(offset).top(0).size_full()
+    .opacity(mini ? 0.49 : 1).child(asset('sphere.png', x, y, radius * 800 / 330))
+  if (!controls.reduced && !controls.preview) {
+    content.transition('left', { duration: 245, easing: 'ease-out' }).transition('opacity', 190)
+  }
   for (const point of points) {
     if (point.node.parent) content.children(link(point, byAddress.get(point.node.parent)))
   }
   for (const point of points) content.children(bead(point))
-  if (!mini) content.children(labels(points, frame))
+  if (!mini) {
+    content.children(labels(points, frame))
+    content.on_mouse_down('left', (event, cx) => press(event, cx, points))
+    const selected = points.find(p => p.node.address === view.selected?.address)
+    if (selected) {
+      const r = selected.r + 8
+      content.child(div().absolute().left(selected.x - r).top(selected.y - r)
+        .size(r * 2).rounded(r).border(2).border_color('#75FFAD'))
+    }
+  }
   if (!mini && !points.length) {
     content.child(div().absolute().left(0).top(y - 25).w(width).text_center().text_size(18).font_bold()
       .child('這個工作區沒有可用的 agent'))
@@ -52,7 +69,8 @@ function globe(space, frame, slots, mini) {
   return content
 }
 
-export function scene(root, map, current, frame, slots) {
+export function scene(root, controls, slots, press) {
+  const { map, current, frame } = controls
   const { width, height, radius } = frame
   const scale = Math.max(width / 1440, height / 900)
   root.child(asset('rain.png', width / 2, height / 2, scale * 1440, scale * 900))
@@ -64,9 +82,8 @@ export function scene(root, map, current, frame, slots) {
   for (const direction of [-1, 1]) {
     const next = map[index + direction]
     if (!next) continue
-    const x = (direction < 0 ? 0 : width) + direction * radius * 0.1
-    root.child(globe(next, { ...frame, x, radius: radius * 0.59 }, slots, true))
+    root.child(globe(next, { ...frame, radius: radius * 0.59 }, slots, controls, direction, press))
   }
-  root.child(globe(current, frame, slots, false))
+  root.child(globe(current, frame, slots, controls, 0, press))
   return position(root, map, current, frame)
 }

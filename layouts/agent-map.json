@@ -6,6 +6,9 @@
   "resizable": false,
   "background": "#000704",
   "titlebar": "none",
+  "options": {
+    "reduce_motion": { "kind": "switch", "label": "降低動態效果", "default": false }
+  },
   "traffic_lights": [16, 31],
   "children": [
     {

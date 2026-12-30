@@ -62,11 +62,14 @@ export function project(nodes, coords, frame, { yaw = 0, pitch = 0 } = {}) {
   const coreSize = clamp(radius * (roots < 3 ? 0.14 : 0.22 / Math.sqrt(roots)), 12, 51)
   return nodes.map(node => {
     const p = coords.get(node.address)
+    // A row of roots seen edge-on would collapse into a single hit target.
+    // Keep that central row facing the viewer as its branches turn in depth.
+    if (!node.parent) return { node, x: frame.x + p.x * radius, y: frame.y + p.y * radius, z: 0, r: coreSize }
     const u = p.x * ca + p.z * sa, t = p.z * ca - p.x * sa
     const v = p.y * cb + t * sb, z = t * cb - p.y * sb
     const scale = radius / (1 - z * 0.16)
     const size = radius * 0.063 * (1 + z * 0.75) + (node.status === 'blocked' ? 6 : 0)
-    const r = node.parent ? clamp(size, 8, Math.min(32, coreSize * 0.8)) : coreSize
+    const r = clamp(size, 8, Math.min(32, coreSize * 0.8))
     return { node, x: frame.x + u * scale, y: frame.y + v * scale, z, r }
   }).sort((a, b) => a.z - b.z)
 }

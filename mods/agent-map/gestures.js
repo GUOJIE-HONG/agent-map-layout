@@ -1,0 +1,162 @@
+export class MapInput {
+  constructor() {
+    this.views = new Map()
+  }
+
+  get view() {
+    return this.views.get(this.current?.id)
+  }
+
+  get preview() {
+    if (this.reduced || !this.current) return 0
+    if (this.drag) return this.drag.preview ?? 0
+    const s = this.swipe
+    if (!s || s.direction || s.axis !== 'x') return 0
+    const next = this.map[this.map.indexOf(this.current) + Math.sign(s.x)]
+    return -s.x * (next ? 0.8 : 0.24)
+  }
+
+  update(map, frame, { session = false, reduced = false, active = true } = {}) {
+    this.reduced = reduced
+    this.session = session
+    for (const id of this.views.keys()) {
+      if (!map.some(space => space.id === id)) this.views.delete(id)
+    }
+    for (const space of map) {
+      if (!this.views.has(space.id)) this.views.set(space.id, { yaw: 0, pitch: 0 })
+      const view = this.views.get(space.id)
+      const selected = view.selected
+      if (selected && !space.nodes.some(node => node.address === selected.address && node.created === selected.created)) {
+        delete view.selected
+      }
+    }
+    this.map = map
+    this.frame = frame
+    const current = map.find(space => space.active) ?? map[0]
+    if (session || (this.active && !active) || this.current?.id !== current?.id) this.cancel()
+    this.active = active
+    this.current = current
+  }
+
+  key(keystroke) {
+    if (this.session || this.drag || (keystroke !== 'left' && keystroke !== 'right')) return false
+    this.step(keystroke === 'left' ? -1 : 1)
+    return true
+  }
+
+  step(direction) {
+    this.current = this.map[this.map.indexOf(this.current) + direction] ?? this.current
+  }
+
+  press({ x, y }, points = []) {
+    if (this.session || !this.current) return
+    this.cancel()
+    const point = points.find(({ label: box }) =>
+      box && x >= box.x && x <= box.x + box.w && y >= box.y && y <= box.y + box.h
+    ) ?? points.findLast(p => Math.hypot(x - p.x, y - p.y) <= p.r)
+    const inside = !!point || Math.hypot(x - this.frame.x, y - this.frame.y) <= this.frame.radius
+    this.drag = { x, y, point, inside, yaw: this.view.yaw, pitch: this.view.pitch }
+  }
+
+  move({ x, y }) {
+    const drag = this.drag
+    const dx = x - drag.x, dy = y - drag.y
+    if (!drag.moved && Math.hypot(dx, dy) < 6) return
+    drag.moved = true
+    if (!drag.inside) {
+      drag.preview = Math.max(-120, Math.min(120, dx * 0.6))
+      return
+    }
+    const { radius } = this.frame
+    this.view.yaw = drag.yaw + dx / radius * 1.88
+    this.view.pitch = Math.max(-1.43, Math.min(1.43, drag.pitch + dy / radius * 1.63))
+  }
+
+  cancel() {
+    this.drag = null
+    this.swipe = null
+  }
+
+  release(position) {
+    const drag = this.drag
+    if (!drag) return
+    this.move(position)
+    this.drag = null
+    const dx = position.x - drag.x, dy = position.y - drag.y
+    if (drag.point && !drag.moved) {
+      const { address, created } = drag.point.node
+      this.view.selected = { address, created }
+      return drag.point
+    }
+    if (!drag.inside && Math.abs(dx) > 38 && Math.abs(dx) > Math.abs(dy) * 1.35) this.step(-Math.sign(dx))
+  }
+
+  pinch() {
+    this.swipe = null
+  }
+
+  wheel({ delta, modifiers = {}, touch_phase }, now = Date.now()) {
+    if (this.session || this.drag || modifiers.control || modifiers.shift || modifiers.platform || modifiers.alt) return
+    if (touch_phase === 'cancelled') {
+      this.swipe = null
+      return
+    }
+    if (touch_phase === 'started' || delta.x || delta.y) this.scroll(delta, touch_phase === 'started', now)
+    if (touch_phase === 'ended') {
+      if (!this.swipe?.direction) this.swipe = null
+      else {
+        this.swipe.tracking = false
+        this.swipe.last = now
+      }
+    }
+  }
+
+  scroll(delta, started, now) {
+    if (started || !this.swipe || now - this.swipe.last > (this.swipe.tracking ? 500 : 100)) {
+      this.swipe = { x: 0, y: 0, tracking: started }
+    }
+    let swipe = this.swipe
+    // GPUI gives content displacement in pixels, opposite to browser deltaX.
+    const dx = -delta.x
+    const speed = Math.abs(dx)
+    const gap = now - swipe.last
+    const threshold = Math.max(38, Math.min(60, this.frame.width * 0.044))
+    swipe.last = now
+    if (swipe.direction) {
+      if (Math.abs(dx) <= Math.abs(delta.y) * 1.35) return
+      swipe.reverse = dx * swipe.direction < 0 ? swipe.reverse + dx : 0
+      const { previous, before } = swipe
+      const rising = previous >= Math.max(2, before * 1.35) && speed >= before * 2.2
+      const burst = (gap > 45 || speed >= threshold) && speed >= previous * 2.2
+      swipe.rises = speed > previous ? swipe.rises + 1 : 0
+      const gentle = swipe.rises >= 4 && speed >= 5 && before <= 4
+      // Some trackpads omit phase boundaries. A fading tail followed by
+      // renewed acceleration can start a new gesture even without "ended".
+      const renewed = (!swipe.tracking || before <= 4) && now - swipe.committed > 85 &&
+        (gentle || (speed >= 8 && speed > previous * 1.15 && (rising || burst)))
+      if (Math.abs(swipe.reverse) < 6 && !renewed) {
+        if (!swipe.reverse) {
+          swipe.before = previous
+          swipe.previous = speed
+        }
+        return
+      }
+      this.swipe = swipe = { x: swipe.reverse ? swipe.reverse - dx : 0, y: 0, last: now }
+    }
+    swipe.x += dx
+    swipe.y += delta.y
+    const x = Math.abs(swipe.x), y = Math.abs(swipe.y)
+    if (!swipe.axis && Math.max(x, y) >= 7) {
+      if (x > y * 1.35) swipe.axis = 'x'
+      if (y > x * 1.35) swipe.axis = 'y'
+    }
+    if (swipe.axis !== 'x') return
+    if (x >= threshold) {
+      swipe.previous = swipe.before = speed
+      swipe.committed = now
+      swipe.direction = Math.sign(swipe.x)
+      swipe.reverse = swipe.rises = 0
+      this.step(swipe.direction)
+    }
+  }
+}
