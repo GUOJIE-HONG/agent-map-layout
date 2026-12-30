@@ -291,3 +291,47 @@ test('重開頂列不沿用舊帳號或失敗標記，五分鐘內不重複啟�
   assert.equal(details(), 'Codex · demo\n5h 剩餘 65%')
   closeNew()
 })
+
+test('冷啟動時 layout 還沒就緒，隨即最小化也能補讀既有快取，無須重進圖譜', async () => {
+  const { host, feed, details, files } = example()
+  host.now += 5 * 60000
+  host.shared = () => null
+  let timer
+  const cx = {
+    notify() {},
+    timer: { after: (delay, run) => { timer = { delay, run } } },
+    spawn: task => { cx.task = task(cx) },
+  }
+  const close = feed.watch(cx)
+  await cx.task
+  assert.deepEqual(feed.rows, [])
+  host.shared = () => 'agent-map'
+  host.window = () => ({ platform: 'macos', visible: false })
+  assert.ok(timer.delay < 60000)
+  timer.run(cx)
+  await cx.task
+  assert.equal(details(), 'Codex · demo\n5h 剩餘 20%')
+  assert.equal(files.get(cache), sample(start, 80))
+  close()
+})
+
+test('冷啟動尚未取得平台時不猜測快取路徑，補讀前若已切走也不讀取任何檔案', async () => {
+  const { host, feed } = example()
+  const reads = []
+  host.window = () => null
+  host.readTextFile = async path => { reads.push(path); return null }
+  let retry
+  const cx = {
+    notify() {},
+    timer: { after: (_, run) => { retry = run } },
+    spawn: task => { cx.task = task(cx) },
+  }
+  const close = feed.watch(cx)
+  await cx.task
+  host.window = () => ({ platform: 'macos', visible: true })
+  host.shared = () => 'terminals'
+  retry(cx)
+  await cx.task
+  assert.deepEqual(reads, [])
+  close()
+})

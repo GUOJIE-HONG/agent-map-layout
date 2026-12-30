@@ -32,15 +32,20 @@ export class UsageFeed {
       if (this.host.window()?.visible) poll(cx)
       else cx.timer.after(60000, tick)
     }
-    const poll = cx => cx.spawn(async cx => {
+    const poll = (cx, initial = false) => cx.spawn(async cx => {
       const delay = await this.refresh(() => {
         if (closed) return
         cx.notify()
         this.session?.wake?.()
       })
-      if (!closed) cx.timer.after(Math.min(delay ?? 60000, 60000), tick)
+      if (closed) return
+      // The layout or cache may not be ready during init. Allow one more
+      // initial read even if the window was minimized before the first tick.
+      if (initial && !this.rows.length) {
+        cx.timer.after(1000, cx => { if (!closed) poll(cx) })
+      } else cx.timer.after(Math.min(delay ?? 60000, 60000), tick)
     })
-    poll(cx)
+    poll(cx, true)
     return () => {
       closed = true
       this.pending = null
@@ -69,6 +74,7 @@ export class UsageFeed {
   async load(request) {
     const { home, appHome, readTextFile, exec, window } = this.host
     const os = window()?.platform
+    if (!os) return
     const folder = os === 'macos' ? 'Library/Caches/' : os === 'windows' ? 'AppData/Local/' : ''
     const path = home() + '/' + folder + 'herdr-sessions/usage.json'
     const batch = usageBatch(await readTextFile(path).catch(() => null), this.now(), this.rows)
