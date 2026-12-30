@@ -58,7 +58,7 @@ function globe({ space, x: centre, radius, distance }, slots, controls, press) {
   // The paths, glyphs and nodes all use the same projection on every frame.
   const content = div().id('globe-' + space.id).absolute().left(centre - x).top(0).size_full()
     .opacity(1 - 0.51 * Math.min(1, distance)).child(asset('sphere.png', x, y, radius * 800 / 330))
-    .children(surface(frame, view))
+    .children(surface(frame, view, centre))
   for (const point of points) {
     if (point.node.parent) content.children(link(point, byAddress.get(point.node.parent)))
   }

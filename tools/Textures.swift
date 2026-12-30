@@ -76,16 +76,16 @@ try draw("sphere", 800, 800) { g in
     g.strokeEllipse(in: CGRect(x: -radius, y: -radius, width: 2 * radius, height: 2 * radius))
 }
 
-// Each tile is a transparent 3 by 3 patch, kept small enough to follow
-// the curve of the globe while sharing a single GPUI image element.
-for variant in 0..<2 {
-    let phases = (0..<3).map { _ in random() * 18 }
-    for step in 0..<6 {
-        try draw("strand-\(variant * 6 + step)", 48, 48) { g in
-            for column in 0..<3 {
-                for row in 0..<3 {
-                    let v = (Double(step * 3 + row) + phases[column]).truncatingRemainder(dividingBy: 18) / 18
-                    glyph(g, Double(column * 16 + 8), Double(40 - row * 16), 14, Int(pow(v, 2.2) * 5.05))
+// A 6 by 6 patch draws four times as many glyphs per GPUI image. Stack
+// three steps on each meridian to complete an 18-character light cycle.
+for variant in 0..<4 {
+    let phases = (0..<6).map { _ in random() * 18 }
+    for step in 0..<3 {
+        try draw("strand-\(variant * 3 + step)", 96, 96) { g in
+            for column in 0..<6 {
+                for row in 0..<6 {
+                    let v = (Double(step * 6 + row) + phases[column]).truncatingRemainder(dividingBy: 18) / 18
+                    glyph(g, Double(column * 16 + 8), Double(88 - row * 16), 14, Int(pow(v, 2.2) * 5.05))
                 }
             }
         }

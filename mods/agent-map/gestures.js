@@ -80,16 +80,22 @@ export class MapInput {
   move({ x, y }) {
     const drag = this.drag
     const dx = x - drag.x, dy = y - drag.y
-    if (!drag.moved && Math.hypot(dx, dy) < 6) return
+    if (!drag.moved && Math.hypot(dx, dy) < 6) return false
     drag.moved = true
     if (!drag.inside) {
-      drag.preview = Math.max(-120, Math.min(120, dx * 0.6))
+      const preview = Math.max(-120, Math.min(120, dx * 0.6))
+      if (preview === (drag.preview ?? 0)) return false
+      drag.preview = preview
       this.follow()
-      return
+      return true
     }
     const { radius } = this.frame
-    this.view.yaw = drag.yaw + dx / radius * 1.88
-    this.view.pitch = Math.max(-1.43, Math.min(1.43, drag.pitch + dy / radius * 1.63))
+    const yaw = drag.yaw + dx / radius * 1.88
+    const pitch = Math.max(-1.43, Math.min(1.43, drag.pitch + dy / radius * 1.63))
+    if (yaw === this.view.yaw && pitch === this.view.pitch) return false
+    this.view.yaw = yaw
+    this.view.pitch = pitch
+    return true
   }
 
   cancel() {

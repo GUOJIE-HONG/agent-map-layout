@@ -55,8 +55,15 @@ export default class AgentMap extends View {
     if (this.navigation) closeBar(this.navigation, this.overlay)
   }
 
+  // Consume every input, but let one pending paint show the latest position.
+  requestFrame(cx) {
+    if (this.framePending) return
+    this.framePending = true
+    cx.notify()
+  }
+
   select(before, cx) {
-    if (this.input.current === before) return cx.notify()
+    if (this.input.current === before) return this.requestFrame(cx)
     const id = this.input.current.id
     run('space.select', { id })
     // Herdr focuses the selected space's pane after this handler returns.
@@ -104,7 +111,7 @@ export default class AgentMap extends View {
       // moves and releases stay in the coordinate system of the hit target.
       this.origin = { x: event.position.x - x, y: event.position.y - y }
       controls.press({ x: x / zoom, y: y / zoom }, points)
-      cx.notify()
+      this.requestFrame(cx)
     }
     const local = ({ position }) => ({
       x: (position.x - this.origin.x) / zoom,
@@ -117,9 +124,9 @@ export default class AgentMap extends View {
       .on_mouse_down('left', (event, cx) => press(event, cx))
       .on_window_mouse_move((event, cx) => {
         if (!controls.drag) return
-        if (event.pressed_button === 'left') controls.move(local(event))
-        else controls.cancel()
-        cx.notify()
+        if (event.pressed_button !== 'left') controls.cancel()
+        else if (!controls.move(local(event))) return
+        this.requestFrame(cx)
       })
       .on_window_mouse_up('left', (event, cx) => {
         if (!controls.drag) return
@@ -129,9 +136,10 @@ export default class AgentMap extends View {
         this.select(before, cx)
       })
       .on_pinch((_, cx) => {
+        const preview = controls.preview
         controls.pinch()
         cx.stop_propagation()
-        cx.notify()
+        if (preview !== controls.preview) this.requestFrame(cx)
       })
       .on_scroll_wheel((event, cx) => {
         const before = controls.current, offset = controls.preview
@@ -141,7 +149,7 @@ export default class AgentMap extends View {
           // Devices reporting only "moved" need an end-of-input signal.
           this.rebound = cx.timer.after(100, cx => {
             controls.cancel()
-            cx.notify()
+            this.requestFrame(cx)
           })
         }
         if (before !== controls.current || offset !== controls.preview) this.select(before, cx)
@@ -153,6 +161,8 @@ export default class AgentMap extends View {
 
   render(cx) {
     if (this.toast) return agentToast(this.toast) ? div() : toast(this.toast, this)
+    this.framePending = false
+    const started = Date.now()
     const live = snapshot()
     const { map } = live
     const current = map.find(space => space.active) ?? map[0]
@@ -193,12 +203,13 @@ export default class AgentMap extends View {
       })
     }
     this.interact(root, zoom)
-    // GPUI transitions cannot interpolate painted paths. Request only the
-    // next projection while the page is moving, coalescing input redraws.
-    if (this.input.motion?.slide && !this.nextFrame) {
-      this.nextFrame = cx.timer.after(16, cx => {
+    // GPUI transitions cannot scale painted paths. Only drive the visible,
+    // moving projection, counting time already spent building this frame.
+    if (this.input.motion?.slide && !this.nextFrame && window()?.visible) {
+      const delay = Math.max(1, 16 - (Date.now() - started))
+      this.nextFrame = cx.timer.after(delay, cx => {
         this.nextFrame = null
-        cx.notify()
+        if (this.input.motion?.slide && window()?.visible) this.requestFrame(cx)
       })
     }
     return root

@@ -382,3 +382,64 @@ test('滑動途中立刻反滑，從目前看見的位置折返，不會先跳�
   assert.ok(outgoing(200).x > turning.x && outgoing(200).radius > turning.radius)
   assert.equal(outgoing(500).x, frame.x)
 })
+
+test('相鄰球只投影與視窗相交的字流，邊緣露出一部分的字也保留', () => {
+  const controls = input(1)
+  for (const page of controls.globes().filter(page => page.space !== controls.current)) {
+    // Turn the grid across the edge so both sides contain partial tiles.
+    const view = { yaw: 0.5, pitch: 0.5 }
+    const full = projectSurface({ ...frame, radius: page.radius }, view)
+    const visible = projectSurface({ ...frame, x: page.x, radius: page.radius }, view)
+    const inside = full.filter(({ x, size }) => {
+      const centre = x + page.x - frame.x
+      return centre + size / 2 > 0 && centre - size / 2 < frame.width
+    })
+    assert.ok(visible.length < full.length / 2)
+    assert.deepEqual(visible.map(tile => tile.id), inside.map(tile => tile.id))
+    assert.ok(visible.some(({ x }) => x < 0 || x > frame.width))
+  }
+})
+
+test('換頁與拖曳時，每球在 120 個圖塊內保留字流密度與球緣', () => {
+  const controls = input()
+  controls.press(frame)
+  for (const [dx, dy] of [[0, 0], [110, 68], [360, 208], [-135, -300]]) {
+    controls.move({ x: frame.x + dx, y: frame.y + dy })
+    const ink = projectSurface(frame, controls.view)
+    assert.ok(ink.length <= 120, `每球送出 ${ink.length} 個圖塊`)
+    // Sum of projected tile areas includes overlap at the limb. Before batching
+    // this was ~1.5 times the disk, with the outer tiles reaching the lit rim.
+    const area = ink.reduce((sum, tile) => sum + tile.size ** 2, 0)
+    // Measure the furthest glyph in the patch, including diagonal corners.
+    const edge = Math.max(...ink.map(tile => Math.hypot(
+      Math.abs(tile.x - frame.x) + tile.size * 0.45,
+      Math.abs(tile.y - frame.y) + tile.size * 0.45,
+    )))
+    assert.ok(area > 1.25 * Math.PI * frame.radius ** 2)
+    assert.ok(edge > frame.radius * 0.99 && edge < frame.radius * 1.01)
+  }
+})
+
+test('滑鼠送出重複位置或已到旋轉極限時，不要求再畫相同視角', () => {
+  const controls = input()
+  controls.press(frame)
+  assert.equal(controls.move({ x: frame.x + 1, y: frame.y }), false)
+  const position = { x: frame.x + 50, y: frame.y + 400 }
+  assert.equal(controls.move(position), true)
+  assert.equal(controls.move(position), false)
+  assert.equal(controls.move({ ...position, y: position.y + 100 }), false)
+  assert.equal(controls.move(frame), true)
+  assert.equal(controls.view.yaw, 0)
+  assert.equal(controls.view.pitch, 0)
+  assert.equal(controls.release(frame), undefined)
+})
+
+test('轉動時剛露出球緣的字流透明度仍在 GPUI 的範圍內', () => {
+  let faded = false
+  for (let i = 0; i < 100; i++) {
+    const ink = projectSurface(frame, { yaw: i / 100, pitch: i / 400 })
+    if (ink.some(tile => tile.opacity < 0.01)) faded = true
+    assert.ok(ink.every(tile => tile.opacity >= 0 && tile.opacity <= 1))
+  }
+  assert.ok(faded)
+})

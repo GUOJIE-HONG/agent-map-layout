@@ -87,26 +87,30 @@ export function project(nodes, coords, frame, view) {
 
 // Inset the anchors so the outer glyphs of each tile meet the lit rim.
 // The visible hemisphere ends where a camera ray is tangent to the sphere.
-const shell = 0.967 / Math.sqrt(1 + perspective * perspective)
+const shell = 0.947 / Math.sqrt(1 + perspective * perspective)
 const horizon = perspective * shell * shell
 
-// Each small three-column strand has a fixed 3D anchor. Six successive
+// Each six-column strand has a fixed 3D anchor. Three successive
 // tiles form one 18-character cycle (see tools/Textures.swift).
-const spacing = Math.PI / 24
+const spacing = Math.PI / 12
 function meridians() {
   let seed = 139
   const random = () => (seed = seed * 16807 % 2147483647) / 2147483647
   const marks = []
-  for (let i = 0; i < 48; i++) {
-    const angle = i * spacing, offset = (random() - 0.5) * 0.6
-    const phase = Math.floor(random() * 6)
-    for (let row = 1; row < 24; row++) {
-      const latitude = (row + offset - 12) * spacing
+  const columns = Array.from({ length: 24 }, () => ({
+    offset: (random() - 0.5) * 0.18, phase: Math.floor(random() * 3),
+  }))
+  for (let row = 0; row <= 12; row++) {
+    // Keep the middle columns aligned, but space the polar anchors evenly.
+    const count = clamp(Math.round(26 * Math.cos((row - 6) * spacing)), 1, columns.length)
+    for (let i = 0; i < count; i++) {
+      const { offset, phase } = columns[i]
+      const angle = i * Math.PI * 2 / count
+      const latitude = (row + (count === 1 ? 0 : offset) - 6) * spacing
       const ring = shell * Math.cos(latitude)
-      if (random() > ring + 0.08) continue
       marks.push({
         x: Math.sin(angle) * ring, y: shell * Math.sin(latitude), z: Math.cos(angle) * ring,
-        id: marks.length, tile: i % 2 * 6 + (row + phase) % 6,
+        id: marks.length, tile: i % 4 * 3 + (row + phase) % 3,
       })
     }
   }
@@ -114,16 +118,41 @@ function meridians() {
 }
 
 const marks = meridians()
+const projected = new WeakMap()
 
-export function projectSurface(frame, view) {
-  const rotate = camera(frame, view)
-  const visible = []
+// Page motion changes centre and radius, never the orientation or depth order.
+// Cache only unit-sphere geometry, since GPUI elements belong to one render.
+function unitSurface(view) {
+  const previous = projected.get(view)
+  if (previous && previous.yaw === view.yaw && previous.pitch === view.pitch) return previous.ink
+  const rotate = camera({ x: 0, y: 0, radius: 1 }, view)
+  const ink = []
   for (const mark of marks) {
     const point = rotate(mark, horizon)
     if (!point) continue
     const { x, y, z, scale } = point
-    const size = scale * spacing * (0.6 + z * 0.4)
-    visible.push({ id: mark.id, x, y, z, size, tile: mark.tile })
+    const size = scale * spacing * (0.53 + z * 0.51)
+    // Fit the outermost glyphs, including diagonal corners, inside the rim.
+    const margin = size * 0.45
+    const extent = Math.max(1, Math.hypot(Math.abs(x) + margin, Math.abs(y) + margin))
+    // Keep the centre dim for labels, then fade out at the actual horizon.
+    const opacity = Math.min(1, (1.13 - z) * 1.25, (z - horizon) * 11)
+    ink.push({ id: mark.id, x: x / extent, y: y / extent, z, size: size / extent, tile: mark.tile, opacity })
   }
-  return visible.sort((a, b) => a.z - b.z)
+  ink.sort((a, b) => a.z - b.z)
+  projected.set(view, { yaw: view.yaw, pitch: view.pitch, ink })
+  return ink
+}
+
+export function projectSurface(frame, view = {}) {
+  const visible = []
+  for (const mark of unitSurface(view)) {
+    const x = frame.x + mark.x * frame.radius
+    const y = frame.y + mark.y * frame.radius
+    const size = mark.size * frame.radius
+    if (x + size / 2 <= 0 || x - size / 2 >= frame.width ||
+        y + size / 2 <= 0 || y - size / 2 >= frame.height) continue
+    visible.push({ id: mark.id, x, y, z: mark.z, size, tile: mark.tile, opacity: mark.opacity })
+  }
+  return visible
 }
