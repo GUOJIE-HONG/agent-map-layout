@@ -59,7 +59,13 @@ export class MapInput {
         delete view.selected
       }
     }
-    const current = map.find(space => space.active) ?? map[0]
+    const reported = map.find(space => space.active) ?? map[0]
+    // A feed update can render the old active space between space.select
+    // and Herdr publishing the new selection. Keep the in-flight destination
+    // while accepting new nodes. A different host selection still wins.
+    const pending = !session && !reduced && this.motion?.slide && reported?.id === this.reported
+    const current = (pending && map.find(space => space.id === this.current?.id)) || reported
+    this.reported = reported?.id
     const index = map.indexOf(current)
     const changed = this.current?.id !== current?.id || this.map?.indexOf(this.current) !== index
     if (session || (this.active && !active) || changed) this.cancel()

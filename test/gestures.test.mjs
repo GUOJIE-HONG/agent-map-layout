@@ -471,3 +471,29 @@ test('轉動時剛露出球緣的字流透明度仍在 GPUI 的範圍內', () =>
   }
   assert.ok(faded)
 })
+
+test('連滑第三次已切到 docs，追蹤更新先帶舊工作區時，球的位置與大小仍連續', () => {
+  const controls = input(1)
+  const publish = id => controls.update(controls.map.map(s => ({ ...s, active: s.id === id })), frame)
+  const move = (dx, at) => {
+    controls.wheel(scroll(dx, 'started'), at)
+    controls.wheel(scroll(0, 'ended'), at)
+  }
+  const checkout = now => controls.globes(now).find(g => g.space.id === 'checkout')
+  move(75, 2663)
+  publish('accounts')
+  move(-75, 2753)
+  publish('checkout')
+  const before = checkout(2847)
+  move(-75, 2847)
+  publish('checkout')
+  const delayed = checkout(2847)
+  assert.equal(controls.current.id, 'docs')
+  assert.equal(delayed.x, before.x)
+  assert.equal(delayed.radius, before.radius)
+  publish('docs')
+  const next = checkout(2859)
+  assert.ok(next.x < delayed.x && next.x > frame.x)
+  assert.ok(next.radius > delayed.radius)
+  assert.equal(controls.globes(3300).find(g => g.space.id === 'docs').x, frame.x)
+})
