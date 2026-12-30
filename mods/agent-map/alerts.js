@@ -1,7 +1,7 @@
 import { nodeKey } from './graph.js'
 
 function identity(node) {
-  return JSON.stringify([nodeKey(node), node.created, node.program])
+  return JSON.stringify([node.space, nodeKey(node), node.created, node.program, node.pid])
 }
 
 // Keep the corner available even when no notice is visible. A new alert
@@ -16,13 +16,15 @@ export function noticeFrame(width) {
 export class Alerts {
   constructor() {
     this.queue = []
+    this.serial = 0
   }
 
   get current() {
     return this.queue[0]
   }
 
-  update(map, now) {
+  update(map, now, trackingLoaded = true) {
+    this.started ??= now
     const blocked = new Set()
     const resolved = new Set()
     for (const space of map) {
@@ -33,12 +35,24 @@ export class Alerts {
           continue
         }
         blocked.add(key)
-        if (this.blocked && !this.blocked.has(key)) {
-          this.queue.push({ key, space: space.name, node })
+        // Hooks load asynchronously, after the first Herdr-only snapshot.
+        // Herdr can retain the first timestamp even after an observed transition.
+        if (Number.isFinite(node.since) && node.since < this.started && !this.resolved?.has(key)) continue
+        if (this.blocked && !this.blocked.has(key) && (node.address || this.trackingLoaded)) {
+          const action = node.address ? '開啟 session' : '查看詳情'
+          let name = node.task && !node.address
+            ? (node.role || '子代理') + ' #' + node.number + ' · ' + node.task
+            : node.name
+          if (node.address && space.nodes.some(n => n !== node && n.name === node.name)) {
+            name = node.address + ' · ' + name
+          }
+          this.queue.push({ key, space: space.name, node, name, action, id: ++this.serial })
         }
       }
     }
     this.blocked = blocked
+    this.resolved = resolved
+    this.trackingLoaded = trackingLoaded
     this.queue = this.queue.filter(({ key }) => !resolved.has(key))
     return this.tick(now)
   }
@@ -66,6 +80,6 @@ export class Alerts {
     if (notice !== this.current) return
     this.queue.shift()
     if (this.current) this.current.until = now + 5000
-    if (action === 'open') return notice.node
+    if (action === 'open' && (notice.paused != null || now < notice.until)) return notice.node
   }
 }

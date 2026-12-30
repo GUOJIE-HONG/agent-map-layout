@@ -31,8 +31,8 @@ export class AlertBar {
     else run('agent-map.resume')
   }
 
-  render(root, map, width, cx) {
-    const notice = this.alerts.update(map, Date.now())
+  render(root, { map, tracking }, width, cx) {
+    const notice = this.alerts.update(map, Date.now(), tracking.loaded)
     if (this.notice && this.notice !== notice) {
       if (!notice && this.focused()) this.restoreFocus()
       this.stop()
@@ -55,7 +55,7 @@ export class AlertBar {
       cx.notify()
     }
     const colors = theme()
-    const control = (action, label) => div().id('notice-' + action)
+    const control = (action, label) => div().id('notice-' + notice.id + '-' + action)
       .accessibility_label(label).cursor_pointer().track_focus(this[action]).tab_stop(true)
       .hover(s => s.bg(colors.hover)).focus(s => s.bg(colors.hover))
       .on_mouse_down('left', (_, cx) => cx.stop_propagation())
@@ -66,13 +66,13 @@ export class AlertBar {
         activate(key === 'escape' ? 'dismiss' : action, cx)
       })
     const title = notice.space + ' · 需要處理'
-    const name = notice.node.name
+    const { name, action } = notice
     const { compact, right, y, w, h } = noticeFrame(width)
     const card = div().id('notice').flex().items_center().w(w).h(h)
       .bg(colors.popover).text_color(colors.foreground).border(1).border_color(colors.input)
       .rounded(compact ? 9 : 13).overflow_hidden()
       .on_hover((hover, cx) => this.alerts.hold(notice, { hover }, Date.now()))
-      .child(control('open', title + ' · ' + name + ' · 開啟 session')
+      .child(control('open', title + ' · ' + name + ' · ' + action)
         .flex_1().min_w(0).h_full().flex().items_center().gap(compact ? 6 : 9).px(compact ? 8 : 12)
         .when(!compact, el => el.child(image('mods/agent-map/blocked.svg').size(33).flex_none()))
         .child(div().flex_1().min_w(0).flex().flex_col().gap(2)
@@ -80,7 +80,7 @@ export class AlertBar {
             .child(div().min_w(0).truncate().tooltip(notice.space).child(notice.space))
             .child(div().flex_none().child(' · 需要處理')))
           .child(div().truncate().tooltip(name).text_size(compact ? 14 : 16).font_bold().child(name)))
-        .child(div().flex_none().text_size(compact ? 12 : 13).text_color(colors.accent).child('開啟 session ↗')))
+        .child(div().flex_none().text_size(compact ? 12 : 13).text_color(colors.accent).child(action + ' ↗')))
       .child(control('dismiss', '關閉通知').flex_none().size(32).mr(6).rounded(16)
         .flex().items_center().justify_center().text_size(19).text_color(colors.muted).child('×'))
     return root.child(div().absolute().right(right).bottom(0).size(1)

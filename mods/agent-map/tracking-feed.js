@@ -7,7 +7,9 @@ const listeners = new Set()
 let active
 
 export function tracking(terminals, now) {
-  return trackingSnapshot(active?.state ?? {}, terminals, now)
+  const snapshot = trackingSnapshot(active?.state ?? {}, terminals, now)
+  snapshot.loaded = !!active?.state
+  return snapshot
 }
 
 export function watchTracking(cx, owner = false) {

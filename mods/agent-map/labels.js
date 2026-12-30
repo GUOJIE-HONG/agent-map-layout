@@ -64,7 +64,8 @@ export function labels(points, frame, projected, colors) {
   })
   const priority = p => (p.node.status === 'blocked' ? 4 : 0) + (isCore(p.node) ? 2 : 0) + p.z
   const narrow = frame.width < 850
-  const notice = noticeFrame(frame.width)
+  // The notice stays anchored to the whole window when details narrow the map.
+  const notice = noticeFrame(frame.windowWidth ?? frame.width)
   return [...points].sort((a, b) => priority(b) - priority(a)).map(point => {
     const { node } = point
     const root = isCore(node), urgent = node.status === 'blocked'
@@ -73,8 +74,8 @@ export function labels(points, frame, projected, colors) {
     const subSize = Math.round(clamp(titleSize * 0.78, 12, 15))
     const state = statusText(node)
     const info = root && !narrow ? [node.app, state] : [state]
-    if (node.task && node.role) info.unshift(node.role)
-    if (duplicate) info.push(node.address ?? '#' + node.number)
+    if (node.task && node.role) info.unshift(node.role + (duplicate ? ' #' + node.number : ''))
+    if (duplicate && !node.role) info.unshift(node.address ?? '#' + node.number)
     const detail = info.join(' · ')
     const limit = Math.min(260, frame.width * (narrow ? 0.24 : 0.2))
     const w = Math.min(limit, Math.max(measure(node.name, titleSize), measure(detail, subSize)))

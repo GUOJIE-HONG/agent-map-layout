@@ -25,7 +25,7 @@ export function snapshot() {
   const now = Date.now()
   const tracking = readActivity(live, now)
   const map = buildMap({ spaces: spaces(), agents: agents(), terminals: live, tracking, now })
-  const data = { map, tracking, terminals: live, machines: machines() }
+  const data = { map, tracking, terminals: live, machines: machines(), now }
   return route ? route.observe(data) : data
 }
 
@@ -42,11 +42,17 @@ function dismiss() {
 // Both node clicks and explicit notification actions supply the original node.
 export function openSession(target, onUnavailable) {
   if (!route) return false
-  const { session, space, warning } = route.open(target, snapshot())
+  const { session, details, space, warning } = route.open(target, snapshot())
   if (warning) {
     // Restore a focused notification's source before drawing the warning above it.
     onUnavailable?.()
     warn(warning)
+    return false
+  }
+  if (details) {
+    const view = route.views.get(space.id)
+    if (view) view.selected = details.target
+    showMap({ space })
     return false
   }
   // Herdr's { agent: 'focused' } block can silently fall back to another
