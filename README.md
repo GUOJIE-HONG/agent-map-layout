@@ -12,9 +12,11 @@ Herdr 0.1.21 的 `{ "agent": "focused" }` 區塊在目標結束時會自動改�
 
 圖譜和 session 右上角共用 Codex、Claude 的帳號額度。將滑鼠停在帳號上，可查看完整名稱、各週期的餘額與本機時間的重置時刻。低於 20% 時會顯示琥珀色。超過三個帳號時，可在額度區上下捲動。
 
-Agent Map 每分鐘讀取既有 Herdr 用量整合的本機快取。macOS 位於 `~/Library/Caches/herdr-sessions/usage.json`，Windows 預設為 `~/AppData/Local/herdr-sessions/usage.json`。只顯示來源提供的帳號和週期，沒讀值會標示「無資料」。來源要求登入時會隱藏舊值。上次成功讀取超過 10 分鐘、週期已過重置時間，或更新失敗時，仍可看到標示「已過期」的上次餘額。
+在 macOS 開啟 Agent Map 時，會先顯示本機快取。若 Herdr 設定目錄已有 `mods/dbz-status/usage.py`，圖譜或 session 可見時會透過 `/usr/bin/python3` 執行這支程式，使用已登入的服務查詢用量。沒有快取就立即查詢，之後每 5 分鐘更新一次。已有近期快取時會等滿 5 分鐘，進出 session 共用同一輪更新。切換到其他 layout 或隱藏視窗後，Agent Map 會暫停發出新查詢。
 
-切離 Dragonball 後，原本的用量整合可能暫停更新。需要新讀值時，可切回原本的 Dragonball layout，等 `dbz-status` 完成下一輪更新，再回到 Agent Map。Agent Map 不會啟動帳號服務、變更登入或另存用量。
+Agent Map 每分鐘檢查一次既有快取，macOS 位於 `~/Library/Caches/herdr-sessions/usage.json`，Windows 預設為 `~/AppData/Local/herdr-sessions/usage.json`。未安裝用量程式或使用其他平台時只讀快取。Agent Map 不變更登入設定，也不另外儲存用量。
+
+只顯示來源提供的帳號和週期。更新失敗、上次成功讀取超過 10 分鐘或週期已過重置時間時，保留上次餘額並標示「已過期」。需重新登入時隱藏該帳號的舊值，沒有讀值時顯示「無資料」。
 
 ## 短通知
 
@@ -24,7 +26,7 @@ Agent Map 每分鐘讀取既有 Herdr 用量整合的本機快取。macOS 位於
 
 ## 安裝
 
-已在 macOS 27.3.1、Herdr App 0.1.21、hc 0.1.23 驗證。先安裝 Herdr App，另需 Node.js 22.7 以上執行安裝與測試。執行中的圖譜只使用 Herdr 內建的 JavaScript 與 GPUI Kit。
+已在 macOS 27.3.1、Herdr App 0.1.21、hc 0.1.23 驗證。先安裝 Herdr App，另需 Node.js 22.7 以上執行安裝與測試。圖譜使用 Herdr 內建的 JavaScript 與 GPUI Kit。安裝程式不會安裝或改動用量程式。
 
 在專案根目錄執行下列指令。若 Herdr 使用自訂設定目錄，將參數換成對應路徑。
 
@@ -41,6 +43,6 @@ node --test
 herdr-app check "$PWD/mods/agent-map"
 ```
 
-可用 `node install.mjs "$(mktemp -d)"` 試裝到空目錄。Herdr App 的設定目錄由 `HERDR_APP_HOME` 指定，單改這個路徑仍可能連到目前的 herdr-core。請在獨立測試環境驗證操作。
+用量測試只使用示例資料和模擬的用量程式。`herdr-app check` 會略過用量讀取與查詢。可用 `node install.mjs "$(mktemp -d)"` 試裝到空目錄。Herdr App 的設定目錄由 `HERDR_APP_HOME` 指定，單改這個路徑仍可能連到目前的 herdr-core。請在獨立測試環境驗證操作。
 
 背景字流與球面光影使用隨附的 PNG，開發時可在 macOS 以 `swift tools/Textures.swift` 重新產生。拖曳時，GPUI 會依目前視角重新投影球面字流和分支，並根據工作區即時繪製節點、狀態、標籤與連線。

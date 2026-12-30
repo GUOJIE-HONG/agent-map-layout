@@ -1,29 +1,17 @@
 import { div } from 'gpui-kit'
-import { checking, home, readTextFile, window } from 'herdr'
-import { usageDetails, usagePercent, usageRows } from './usage.js'
+import { appHome, checking, exec, home, readTextFile, shared, window } from 'herdr'
+import { UsageFeed } from './usage-feed.js'
+import { usageDetails, usagePercent } from './usage.js'
 
 const muted = '#A2C7AF'
 const amber = '#FFBD58'
 
 // The map and session are separate views of the same local accounts.
 // Keep only display fields in memory, never the provider's cache or errors.
-let rows = []
+const feed = new UsageFeed({ appHome, checking, exec, home, readTextFile, shared, window })
 
 export function watchUsage(cx, overlay) {
-  if (!overlay) rows = []
-  if (checking()) return
-  const os = window()?.platform
-  const folder = os === 'macos' ? 'Library/Caches/' : os === 'windows' ? 'AppData/Local/' : ''
-  const path = home() + '/' + folder + 'herdr-sessions/usage.json'
-  const refresh = cx => cx.spawn(async cx => {
-    const text = await readTextFile(path).catch(() => null)
-    rows = usageRows(text, Date.now(), rows)
-    cx.notify()
-  })
-  refresh(cx)
-  cx.timer.every(60000, cx => {
-    if (window()?.visible) refresh(cx)
-  })
+  return feed.watch(cx, overlay)
 }
 
 function gauge({ label, remaining, low }, width) {
@@ -41,6 +29,7 @@ function gauge({ label, remaining, low }, width) {
 }
 
 export function usageBar(width, right) {
+  const { rows } = feed
   const panel = div().absolute().right(right).w(width).h_full().flex().items_center().justify_end()
     .text_size(width < 300 ? 12 : 14).text_color(muted)
   if (!rows.length) return panel.child('剩餘額度 · 無資料')

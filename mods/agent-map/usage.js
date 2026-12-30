@@ -20,15 +20,22 @@ function period(window) {
 }
 
 export function usageRows(text, now, previous = []) {
-  let accounts
+  return usageBatch(text, now, previous)?.rows ?? expiredUsage(previous)
+}
+
+export function expiredUsage(previous) {
+  return previous.map(row => row.windows.length ? { ...row, status: '已過期' } : row)
+}
+
+export function usageBatch(text, now, previous = []) {
+  let batch
   try {
-    accounts = JSON.parse(text?.replace(/^\uFEFF/, ''))?.accounts
+    batch = JSON.parse(text?.replace(/^\uFEFF/, ''))
   } catch {
     // The provider rewrites its file in place. Never log a parse error with private fields.
   }
-  if (!Array.isArray(accounts)) {
-    return previous.map(row => row.windows.length ? { ...row, status: '已過期' } : row)
-  }
+  if (!Array.isArray(batch?.accounts)) return null
+  const { accounts, at } = batch
   const rows = []
   for (const account of accounts) {
     if (typeof account?.name !== 'string' || !account.name.trim()) continue
@@ -38,7 +45,9 @@ export function usageRows(text, now, previous = []) {
     const display = name === agent ? tool : tool + ' · ' + name
     const periods = account.login_needed || !Array.isArray(account.windows) ? []
       : account.windows.filter(w => w && typeof w === 'object')
-    const windows = periods.map(period)
+    const windows = account.stale && !account.login_needed && !periods.length
+      ? previous.find(row => row.name === display)?.windows ?? []
+      : periods.map(period)
     // checked is per account. The batch's at also advances on failed attempts.
     const { checked } = account
     const stale = account.stale || !Number.isFinite(checked) || checked > now || now - checked > 10 * 60000
@@ -46,7 +55,7 @@ export function usageRows(text, now, previous = []) {
     const status = account.login_needed ? '需登入' : !windows.length ? '無資料' : stale ? '已過期' : ''
     rows.push({ name: display, status, windows })
   }
-  return rows
+  return { rows, at: Number.isFinite(at) && at <= now ? at : 0 }
 }
 
 export function usagePercent(remaining) {

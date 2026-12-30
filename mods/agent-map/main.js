@@ -14,7 +14,7 @@ export default class AgentMap extends View {
     if (props()?.part === 'bar') {
       this.overlay = props().overlay
       this.navigation = this.overlay ? route : startNavigation()
-      watchUsage(cx, this.overlay)
+      this.stopUsage = watchUsage(cx, this.overlay)
       if (this.navigation) this.alertBar = new AlertBar(this.navigation, cx)
       if (this.overlay) return
       if (!checking()) cx.spawn(async () => {
@@ -50,6 +50,7 @@ export default class AgentMap extends View {
   }
 
   async close() {
+    this.stopUsage?.()
     this.alertBar?.stop()
     if (this.navigation) closeBar(this.navigation, this.overlay)
   }
