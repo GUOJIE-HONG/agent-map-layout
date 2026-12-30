@@ -8,7 +8,8 @@
   "theme": "ink",
   "colors": {
     "background": "#080C0A", "canvas": "#000704", "chrome": "#020C07",
-    "foreground": "#EDFFF3", "accent": "#62FF99", "muted": "#A2C7AF",
+    "surface": "#0B2116", "raised": "#244838", "dim": "#83AD93",
+    "foreground": "#EDFFF3", "accent": "#62FF99", "accent_foreground": "#000704", "muted": "#A2C7AF",
     "border": "#315341", "hover": "#163524", "popover": "#07170F", "input": "#396C4D"
   },
   "terminal_padding": [20, 14],

@@ -60,8 +60,14 @@ export function bar(root, map, current, width, active, usage) {
   const stacked = width < 860
   const title = div().flex().items_center().gap(stacked ? 3 : small ? 8 : 14)
   if (stacked) title.flex_col()
-  if (!small) title.child(image('mods/agent-map/mark.svg').w(30).h(30))
-  title.child(div().font_bold().text_size(small ? 16 : 21).child('Agent Map'))
+  const settings = div().id('settings').flex_none().flex().items_center().gap(14)
+    .h(small ? 30 : 40).px(6).mx(-6).rounded(7).cursor_pointer().hover(s => s.bg(colors.hover))
+    .tooltip('開啟 Herdr 設定').accessibility_label('Agent Map · 開啟 Herdr 設定')
+    .on_mouse_down('left', (_, cx) => cx.stop_propagation())
+    .on_click(() => run('app.settings'))
+  if (!small) settings.child(image('mods/agent-map/mark.svg').w(30).h(30))
+  settings.child(div().font_bold().text_size(small ? 16 : 21).child('Agent Map'))
+  title.child(settings)
     .child(div().when(!stacked, el => el.border_l(1).border_color(colors.border).pl(small ? 9 : 19))
       .text_size(small ? 12 : 14).text_color(colors.muted).child((current?.nodes.length ?? 0) + ' 個 agent'))
   const brand = end - left > 250
