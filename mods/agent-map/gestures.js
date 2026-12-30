@@ -1,3 +1,4 @@
+import { activityTrails } from './activity.js'
 import { Carousel, globes } from './motion.js'
 import { sameSession, selection } from './session.js'
 
@@ -58,7 +59,13 @@ export class MapInput {
         delete view.selected
       }
     }
-    const current = map.find(space => space.active) ?? map[0]
+    const reported = map.find(space => space.active) ?? map[0]
+    // A feed update can render the old active space between space.select
+    // and Herdr publishing the new selection. Keep the in-flight destination
+    // while accepting new nodes. A different host selection still wins.
+    const pending = !session && !reduced && this.motion?.slide && reported?.id === this.reported
+    const current = (pending && map.find(space => space.id === this.current?.id)) || reported
+    this.reported = reported?.id
     const index = map.indexOf(current)
     const changed = this.current?.id !== current?.id || this.map?.indexOf(this.current) !== index
     if (session || (this.active && !active) || changed) this.cancel()
@@ -90,7 +97,9 @@ export class MapInput {
 
   globes(now = Date.now()) {
     const page = this.motion?.position(now) ?? this.map.indexOf(this.current)
-    return globes(this.map, this.frame, page)
+    const visible = globes(this.map, this.frame, page)
+    for (const globe of visible) globe.trails = this.session || this.reduced ? [] : activityTrails(globe.space, now)
+    return visible
   }
 
   press({ x, y }, points = []) {

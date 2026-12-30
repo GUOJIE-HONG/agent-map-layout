@@ -6,13 +6,23 @@ import { agentToast, toast } from './toast.js'
 import { bar } from './chrome.js'
 import { viewport } from './projection.js'
 import { scene } from './globe.js'
+import { activityDuration } from './tracking.js'
 import { MapInput } from './gestures.js'
+import { WorkspaceDialog } from './workspace.js'
+import { detailsPanel } from './details.js'
 
 export default class AgentMap extends View {
   init(_props, cx) {
+    if (props()?.part === 'workspace') {
+      this.workspace = new WorkspaceDialog(props())
+      return
+    }
     if (props()?.part === 'bar') {
       this.overlay = props().overlay
       this.navigation = this.overlay ? route : startNavigation(cx)
+      this.stopTracking = this.overlay
+        ? this.navigation?.feed.subscribe(cx, () => true)
+        : this.navigation.feed.watch(cx)
       if (this.overlay) this.stopUsage = this.navigation?.usage.watch(cx, this.overlay)
       if (this.navigation) this.alertBar = new AlertBar(this.navigation, cx)
       if (this.overlay) return
@@ -43,12 +53,20 @@ export default class AgentMap extends View {
         }
       })
       cx.timer.every(30000, cx => {
-        if (this.showingWait && window()?.visible) cx.notify()
+        if (this.showingWait && !route?.session && window()?.visible) cx.notify()
       })
     }
   }
 
   async close() {
+    this.nextFrame?.cancel()
+    this.detailTimer?.cancel()
+    this.exitTimer?.cancel()
+    this.stopTracking?.()
+    if (this.workspace) {
+      this.workspace.closed = true
+      this.workspace.timeout?.cancel()
+    }
     this.stopUsage?.()
     this.alertBar?.stop()
     if (this.navigation) closeBar(this.navigation, this.overlay)
@@ -81,10 +99,17 @@ export default class AgentMap extends View {
 
   enter(point, cx) {
     this.input.cancel()
+    if (!point.node.address) {
+      openSession(point.node, cx)
+      return this.requestFrame(cx)
+    }
     this.input.session = true
     const open = cx => {
       this.entering = null
-      this.input.session = openSession(point.node)
+      this.input.session = openSession(point.node, cx, undefined, opened => {
+        this.input.session = opened
+        if (!opened) this.input.zoom = null
+      })
       if (!this.input.session) this.input.zoom = null
       cx.notify()
     }
@@ -158,12 +183,45 @@ export default class AgentMap extends View {
     return scene(root, controls, this.slots, press)
   }
 
+  // No further hook is required for a response to age out. The bar and
+  // globe have separate render contexts and must agree at the same deadline.
+  scheduleExit(map, now, cx) {
+    let next = Infinity
+    for (const space of map) {
+      for (const node of space.nodes) if (node.fadeAt < next) next = node.fadeAt
+      if (this.input && !layoutOptions().reduce_motion && space.active) {
+        for (const trail of space.trails) {
+          if (trail.kind === 'search' || trail.kind === 'execute') {
+            const end = trail.at + activityDuration(trail.kind)
+            if (end > now && end < next) next = end
+          }
+        }
+      }
+    }
+    if (next === this.exitAt) return
+    this.exitAt = next
+    this.exitTimer?.cancel()
+    if (!Number.isFinite(next) || checking()) return
+    this.exitTimer = cx.timer.after(Math.max(1, next - now), cx => {
+      this.exitAt = undefined
+      if ((!this.input || !route?.session) && window()?.visible) cx.notify()
+    })
+  }
+
   render(cx) {
+    if (this.workspace) return this.workspace.render(cx)
     if (this.toast) return agentToast(this.toast) ? div() : toast(this.toast, this)
     this.framePending = false
     const started = Date.now()
-    const live = snapshot()
+    if (this.input && this.feed !== route?.feed) {
+      this.stopTracking?.()
+      this.feed = route?.feed
+      this.stopTracking = this.feed?.subscribe(cx, () => !route?.session)
+    }
+    if (this.input && route?.session) return div()
+    const live = snapshot(this.navigation)
     const { map } = live
+    this.scheduleExit(map, started, cx)
     const current = map.find(space => space.active) ?? map[0]
     const colors = theme()
     const root = div().id('root').size_full().relative().overflow_hidden().bg(colors.canvas).text_color(colors.foreground)
@@ -175,27 +233,36 @@ export default class AgentMap extends View {
     const width = this.size ? this.size.width / zoom : 1240
     const height = this.size ? this.size.height / zoom : 734
     if (props()?.part === 'bar') {
-      bar(root, map, current, width, sessionHeader(live, this.overlay), this.navigation?.usage.rows)
+      bar(root, map, current, width, sessionHeader(live, this.overlay), this.navigation?.usage.rows, live.tracking)
       if (this.alertBar && (this.overlay || null) === (route?.overlay || null)) {
-        return this.alertBar.render(root, map, width, cx)
+        return this.alertBar.render(root, live, width, cx)
       }
       this.alertBar?.stop()
       return root
     }
-    setAgentOrder(map.flatMap(space => space.nodes.map(node => node.address)))
+    setAgentOrder(map.flatMap(space => space.nodes.map(node => node.address).filter(Boolean)))
     if (route) this.input.views = route.views
     this.showingWait = current?.nodes.some(n => n.status === 'blocked' && n.since)
     for (const id of this.slots.keys()) {
       if (!map.some(s => s.id === id)) this.slots.delete(id)
     }
-    this.input.update(map, viewport(width, height), {
+    const reading = route?.details
+    const removed = reading && !map.some(s => s.id === reading.target.space)
+    const details = reading && (removed || reading.target.space === current?.id) ? reading : null
+    // Closing a host can also remove its entire workspace. Keep the last
+    // details readable and don't leave input on Herdr's replacement pane.
+    if (removed && this.input.current?.id === reading.target.space) run('agent-map.resume')
+    const panel = details ? Math.min(320, Math.max(180, Math.round(width * 0.34))) : 0
+    const frame = viewport(width - panel, height)
+    if (details) frame.windowWidth = width
+    this.input.update(map, frame, {
       session: !!(route?.session || this.entering), reduced: layoutOptions().reduce_motion, active: window()?.active,
     })
     if (route?.returning) {
+      this.input.zoom = route.returning.reveal
       route.returning = false
       this.entering = null
       this.input.session = false
-      this.input.zoom = this.input.view?.selected
       cx.timer.after(0, cx => {
         if (!route || route.session || this.entering) return
         this.keyboard.focus()
@@ -203,14 +270,29 @@ export default class AgentMap extends View {
         cx.notify()
       })
     }
-    this.interact(root, zoom)
+    if (details) {
+      const graph = div().absolute().left(0).top(0).w(width - panel).h_full().overflow_hidden()
+      this.interact(graph, zoom)
+      root.child(graph)
+      root.child(detailsPanel(details, panel, width, height, cx => {
+        route?.closeDetails()
+        this.keyboard.focus()
+        cx.notify()
+      }))
+      if (!checking() && !details.ended && !this.detailTimer && window()?.visible) {
+        this.detailTimer = cx.timer.after(1000, cx => {
+          this.detailTimer = null
+          if (route?.details && !route.session && window()?.visible) this.requestFrame(cx)
+        })
+      }
+    } else this.interact(root, zoom)
     // GPUI transitions cannot scale painted paths. Only drive the visible,
     // moving projection, counting time already spent building this frame.
-    if (this.input.motion?.slide && !this.nextFrame && window()?.visible) {
+    if ((this.input.motion?.slide || this.input.animating) && !this.nextFrame && window()?.visible) {
       const delay = Math.max(1, 16 - (Date.now() - started))
       this.nextFrame = cx.timer.after(delay, cx => {
         this.nextFrame = null
-        if (this.input.motion?.slide && window()?.visible) this.requestFrame(cx)
+        if ((this.input.motion?.slide || this.input.animating) && !route?.session && window()?.visible) this.requestFrame(cx)
       })
     }
     return root

@@ -29,7 +29,7 @@ for (const parent of ['mods', 'layouts']) mkdirSync(join(home, parent), { recurs
 mkdirSync(join(home, mod))
 install(join(mod, 'mod.json'))
 for (const file of readdirSync(join(source, mod))) {
-  if (/\.(js|svg|png)$/.test(file)) install(join(mod, file))
+  if (/\.(js|mjs|svg|png)$/.test(file)) install(join(mod, file))
 }
 layouts.forEach(install)
 console.log('Agent Map 已安裝到 ' + home + '。請從 Herdr 的 layout 選單開啟。')
