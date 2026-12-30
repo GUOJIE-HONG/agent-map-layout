@@ -2,6 +2,15 @@ function identity(node) {
   return JSON.stringify([node.address, node.created, node.program])
 }
 
+// Keep the corner available even when no notice is visible. A new alert
+// must not move the label the user is about to click.
+export function noticeFrame(width) {
+  const compact = width < 950
+  const right = compact ? 12 : 24
+  const w = Math.min(compact ? 268 : 374, Math.max(0, width - 2 * right))
+  return { compact, right, x: width - right - w, y: compact ? 8 : 16, w, h: compact ? 52 : 76 }
+}
+
 export class Alerts {
   constructor() {
     this.queue = []

@@ -125,3 +125,22 @@ test('取實際回報的任務標題，保留同址重啟可辨別的建立時�
     ['Search indexing', 1798612978903], ['Verify fixtures', 1798612978921],
   ])
 })
+
+test('舊的 blocked 清單不得讓已消失的 terminal 或退回 shell 的工作留在圖上', () => {
+  const listed = ['t1', 't2', 't3'].map(address => agent(address, { status: 'blocked' }))
+  const nodes = checkout(listed, [
+    terminal('t2', { status: 'blocked', program: { shell: true, agent: false } }),
+    terminal('t3', { status: 'blocked' }),
+    terminal('t4', { parent: 't3', status: 'blocked' }),
+  ])
+  assert.deepEqual(nodes.map(n => [n.address, n.parent, n.status]), [
+    ['t3', null, 'blocked'], ['t4', 't3', 'blocked'],
+  ])
+})
+
+test('terminal 已換成另一個工具，即使舊的 agent 清單還在也要標示現在的程式', () => {
+  const [node] = checkout([agent('t1')], [
+    terminal('t1', { program: { key: 'claude', name: 'Claude Code', agent: true } }),
+  ])
+  assert.deepEqual([node.app, node.program], ['Claude Code', 'claude'])
+})

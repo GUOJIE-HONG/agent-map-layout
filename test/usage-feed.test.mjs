@@ -112,6 +112,24 @@ test('沒有快取時可取得第一筆資料，之後快取讀不到也保留�
   assert.equal(details(), 'Codex · demo · 上次讀值已過期\n5h 剩餘 19%')
 })
 
+test('快取寫到一半只顯示過期的上次讀值，沒有舊資料時不虛構帳號', async () => {
+  const { feed, host, files, details } = example()
+  host.window = () => ({ platform: 'macos', visible: false })
+  files.set(cache, '{"accounts":[')
+  await feed.refresh()
+  assert.deepEqual(feed.rows, [])
+  files.set(cache, sample(start, 60))
+  await feed.refresh()
+  for (const text of [null, '{"accounts":[', '{"accounts":false}']) {
+    files.set(cache, text)
+    await feed.refresh()
+    assert.equal(details(), 'Codex · demo · 上次讀值已過期\n5h 剩餘 40%')
+  }
+  files.set(cache, '{"accounts":[]}')
+  await feed.refresh()
+  assert.deepEqual(feed.rows, [])
+})
+
 test('並行載入頂列只啟動一次外部查詢，切回圖譜時共用同一筆結果', async () => {
   const { feed, host, details } = example()
   host.now += 5 * 60000
@@ -253,4 +271,23 @@ test('視窗隱藏期間暫停週期性讀檔，顯示後恢復', async () => {
   await cx.task
   assert.equal(details(), 'Codex · demo\n5h 剩餘 75%')
   close()
+})
+
+test('重開頂列不沿用舊帳號或失敗標記，五分鐘內不重複啟動查詢', async () => {
+  const { host, feed, files, details } = example()
+  const cx = { notify() {}, timer: { after() {} }, spawn: task => { cx.task = task(cx) } }
+  host.now += 5 * 60000
+  const recover = host.exec
+  host.exec = async () => ({ code: 1, stdout: '', stderr: 'private' })
+  const close = feed.watch(cx)
+  await cx.task
+  assert.equal(details(), 'Codex · demo · 上次讀值已過期\n5h 剩餘 20%')
+  close()
+  assert.deepEqual(feed.rows, [])
+  host.exec = recover
+  files.set(cache, sample(start, 35))
+  const closeNew = feed.watch(cx)
+  await cx.task
+  assert.equal(details(), 'Codex · demo\n5h 剩餘 65%')
+  closeNew()
 })

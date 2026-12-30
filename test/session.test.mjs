@@ -87,7 +87,9 @@ test('跨區進入後返回，保留目標球的原角度並選取剛才的工�
   route.open(live().map[1].nodes[0], live())
   const { space, view } = route.back(live())
   assert.equal(space.id, 'lab/demo')
-  assert.deepEqual(view, { yaw: 1.2, pitch: -0.37, selected: { address: 'lab/t1', created: 1798612978921 } })
+  assert.deepEqual(view, { yaw: 1.2, pitch: -0.37, selected: {
+    address: 'lab/t1', space: 'lab/demo', created: 1798612978921, program: 'codex', generation: undefined,
+  } })
 })
 
 test('無 pane 子任務仍為 blocked，顯示的 agent 正確即可，底層 pane 可屬於父任務', () => {
@@ -146,4 +148,34 @@ test('滿版區塊固定在子任務，Herdr 的預設 agent 可仍是父任務'
   route.open(live().map[0].nodes.find(n => n.address === 't3'), live())
   const result = route.check(live(), { pane: null, terminal: 't3', agent: 't1' })
   assert.equal(result.session.address, 't3')
+})
+
+test('通知出現後程式或建立時間曾改變，恢復成原資料也不能開啟新工作', () => {
+  for (const replacement of [
+    { ...child, program: { name: 'Claude Code', agent: true }, report: { app: 'claude-code' } },
+    { ...child, created_ms: child.created_ms + 1000 },
+  ]) {
+    const route = new SessionRoute()
+    const target = route.observe(live()).map[0].nodes.find(n => n.address === 't3')
+    route.observe(live(replacement))
+    const result = route.open(target, route.observe(live()))
+    assert.equal(result.session, undefined)
+    assert.match(result.warning, /重新選取/)
+  }
+})
+
+test('返回時保留原 session 的完整身分，返回前換程式則清除選取並提示', () => {
+  const route = new SessionRoute()
+  const before = route.observe(live())
+  const target = before.map[0].nodes.find(n => n.address === 't3')
+  route.open(target, before)
+  const { view } = route.back(route.observe(live()))
+  assert.equal(view.selected.program, 'codex')
+  assert.equal(view.selected.generation, target.generation)
+
+  route.open(target, route.observe(live()))
+  const replacement = { ...child, report: { app: 'claude-code' } }
+  const result = route.back(route.observe(live(replacement)))
+  assert.equal(result.view.selected, undefined)
+  assert.match(result.warning, /重新選取/)
 })

@@ -6,7 +6,11 @@
   "resizable": false,
   "background": "#000704",
   "theme": "ink",
-  "colors": { "background": "#080C0A", "foreground": "#EDFFF3" },
+  "colors": {
+    "background": "#080C0A", "canvas": "#000704", "chrome": "#020C07",
+    "foreground": "#EDFFF3", "accent": "#62FF99", "muted": "#A2C7AF",
+    "border": "#315341", "hover": "#163524", "popover": "#07170F", "input": "#396C4D"
+  },
   "terminal_padding": [20, 14],
   "titlebar": "none",
   "toast": "agent-map",

@@ -1,13 +1,21 @@
 import { agents, closeOverlay, focused, machines, notify, openOverlay, run, spaces, terminals } from 'herdr'
+import { appHome, checking, exec, home, readTextFile, shared, window } from 'herdr'
 import { buildMap } from './graph.js'
 import { SessionRoute } from './session.js'
+import { UsageFeed } from './usage-feed.js'
 
-// The map, title bars and notifications are copies of one mod. The layout's
-// permanent bar owns the route. Nothing about the active session is persisted.
+// Herdr shares this module across views. Only the permanent bar owns the
+// live route and feed. A timestamp alone survives a layout switch so an
+// already launched helper cannot be started again within five minutes.
 export let route
+let lastAttempt = 0
 
-export function startNavigation() {
+export function startNavigation(cx) {
+  if (route) closeBar(route)
   route = new SessionRoute()
+  route.usage = new UsageFeed({ appHome, checking, exec, home, readTextFile, shared, window })
+  route.usage.tried = lastAttempt
+  route.stopUsage = route.usage.watch(cx)
   return route
 }
 
@@ -30,6 +38,7 @@ function dismiss() {
 
 // Both node clicks and explicit notification actions supply the original node.
 export function openSession(target, onUnavailable) {
+  if (!route) return false
   const { session, space, warning } = route.open(target, snapshot())
   if (warning) {
     // Restore a focused notification's source before drawing the warning above it.
@@ -85,6 +94,8 @@ export function sessionHeader(live, overlay) {
 export function closeBar(owner, overlay) {
   if (owner !== route || !route) return
   if (!overlay) {
+    lastAttempt = owner.usage.tried
+    owner.stopUsage?.()
     dismiss()
     route = undefined
   } else if (route.overlay === overlay && route.session) {

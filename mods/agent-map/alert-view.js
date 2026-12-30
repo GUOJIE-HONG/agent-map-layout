@@ -1,7 +1,7 @@
 import { div, image } from 'gpui-kit'
 import { Popup } from 'gpui-base'
-import { run } from 'herdr'
-import { Alerts } from './alerts.js'
+import { checking, run, theme } from 'herdr'
+import { Alerts, noticeFrame } from './alerts.js'
 import { openSession, route } from './navigation.js'
 
 // The two bars share one queue. Only the visible bar mounts a Popup, which
@@ -39,7 +39,7 @@ export class AlertBar {
     }
     if (!notice) return root
     this.notice = notice
-    this.timer ??= cx.timer.every(100, cx => {
+    if (!checking()) this.timer ??= cx.timer.every(100, cx => {
       const focus = this.focused()
       const now = Date.now()
       this.alerts.hold(notice, { focus }, now)
@@ -54,9 +54,10 @@ export class AlertBar {
       else restore?.()
       cx.notify()
     }
+    const colors = theme()
     const control = (action, label) => div().id('notice-' + action)
       .accessibility_label(label).cursor_pointer().track_focus(this[action]).tab_stop(true)
-      .hover(s => s.bg('#154326')).focus(s => s.bg('#154326'))
+      .hover(s => s.bg(colors.hover)).focus(s => s.bg(colors.hover))
       .on_mouse_down('left', (_, cx) => cx.stop_propagation())
       .on_click((_, cx) => activate(action, cx))
       .on_key_down(({ key }, cx) => {
@@ -66,21 +67,24 @@ export class AlertBar {
       })
     const title = notice.space + ' · 需要處理'
     const name = notice.node.name
-    const card = div().id('notice').flex().items_center().w(Math.min(374, width - 32))
-      .bg('#07170F').text_color('#EAFFF0').border(1).border_color('#396C4D')
-      .rounded(13).overflow_hidden()
+    const { compact, right, y, w, h } = noticeFrame(width)
+    const card = div().id('notice').flex().items_center().w(w).h(h)
+      .bg(colors.popover).text_color(colors.foreground).border(1).border_color(colors.input)
+      .rounded(compact ? 9 : 13).overflow_hidden()
       .on_hover((hover, cx) => this.alerts.hold(notice, { hover }, Date.now()))
       .child(control('open', title + ' · ' + name + ' · 開啟 session')
-        .flex_1().min_w(0).flex().items_center().gap(9).px(12).py(13)
-        .child(image('mods/agent-map/blocked.svg').size(33).flex_none())
+        .flex_1().min_w(0).h_full().flex().items_center().gap(compact ? 6 : 9).px(compact ? 8 : 12)
+        .when(!compact, el => el.child(image('mods/agent-map/blocked.svg').size(33).flex_none()))
         .child(div().flex_1().min_w(0).flex().flex_col().gap(2)
-          .child(div().truncate().text_size(13).text_color('#AFE2C0').child(title))
-          .child(div().truncate().text_size(16).font_bold().child(name)))
-        .child(div().flex_none().text_size(13).text_color('#62FF99').child('開啟 session ↗')))
+          .child(div().flex().items_center().text_size(compact ? 12 : 13).text_color(colors.muted)
+            .child(div().min_w(0).truncate().tooltip(notice.space).child(notice.space))
+            .child(div().flex_none().child(' · 需要處理')))
+          .child(div().truncate().tooltip(name).text_size(compact ? 14 : 16).font_bold().child(name)))
+        .child(div().flex_none().text_size(compact ? 12 : 13).text_color(colors.accent).child('開啟 session ↗')))
       .child(control('dismiss', '關閉通知').flex_none().size(32).mr(6).rounded(16)
-        .flex().items_center().justify_center().text_size(19).text_color('#B7CFBF').child('×'))
-    return root.child(div().absolute().right(width < 570 ? 12 : 24).bottom(0).size(1)
+        .flex().items_center().justify_center().text_size(19).text_color(colors.muted).child('×'))
+    return root.child(div().absolute().right(right).bottom(0).size(1)
       .child(Popup.new('agent-alert', div().size(1)).anchor('top_right')
-        .content(div().pt(16).child(card))))
+        .content(div().pt(y).child(card))))
   }
 }

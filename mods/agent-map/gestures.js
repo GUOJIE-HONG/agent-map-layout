@@ -1,4 +1,30 @@
 import { Carousel, globes } from './motion.js'
+import { sameSession, selection } from './session.js'
+
+function nextSwipe(swipe, dx, dy, now, threshold) {
+  const gap = now - swipe.last
+  swipe.last = now
+  const speed = Math.abs(dx)
+  if (speed <= Math.abs(dy) * 1.35) return
+  swipe.reverse = dx * swipe.direction < 0 ? swipe.reverse + dx : 0
+  const { previous, before } = swipe
+  const rising = previous >= Math.max(2, before * 1.35) && speed >= before * 2.2
+  const burst = (gap > 45 || speed >= threshold) && speed >= previous * 2.2
+  swipe.rises = speed > previous ? swipe.rises + 1 : 0
+  const gentle = swipe.rises >= 4 && speed >= 5 && before <= 4
+  // Some trackpads omit phase boundaries. A fading tail followed by
+  // renewed acceleration can start a new gesture even without "ended".
+  const renewed = (!swipe.tracking || before <= 4) && now - swipe.committed > 85 &&
+    (gentle || (speed >= 8 && speed > previous * 1.15 && (rising || burst)))
+  if (Math.abs(swipe.reverse) < 6 && !renewed) {
+    if (!swipe.reverse) {
+      swipe.before = previous
+      swipe.previous = speed
+    }
+    return
+  }
+  return { x: swipe.reverse ? swipe.reverse - dx : 0, y: 0, last: now }
+}
 
 export class MapInput {
   constructor() {
@@ -28,7 +54,7 @@ export class MapInput {
       if (!this.views.has(space.id)) this.views.set(space.id, { yaw: 0, pitch: 0 })
       const view = this.views.get(space.id)
       const selected = view.selected
-      if (selected && !space.nodes.some(node => node.address === selected.address && node.created === selected.created)) {
+      if (selected && !space.nodes.some(node => sameSession(node, selected))) {
         delete view.selected
       }
     }
@@ -111,8 +137,7 @@ export class MapInput {
     this.drag = null
     const dx = position.x - drag.x, dy = position.y - drag.y
     if (drag.point && !drag.moved) {
-      const { address, created } = drag.point.node
-      this.view.selected = { address, created }
+      this.view.selected = selection(drag.point.node)
       return drag.point
     }
     if (!drag.inside && Math.abs(dx) > 38 && Math.abs(dx) > Math.abs(dy) * 1.35) this.step(-Math.sign(dx))
@@ -146,44 +171,27 @@ export class MapInput {
     if (started || !this.swipe || now - this.swipe.last > (this.swipe.tracking ? 500 : 100)) {
       this.swipe = { x: 0, y: 0, tracking: started }
     }
-    let swipe = this.swipe
     // GPUI gives content displacement in pixels, opposite to browser deltaX.
     const dx = -delta.x
-    const speed = Math.abs(dx)
-    const gap = now - swipe.last
     const threshold = Math.max(38, Math.min(60, this.frame.width * 0.044))
-    swipe.last = now
-    if (swipe.direction) {
-      if (Math.abs(dx) <= Math.abs(delta.y) * 1.35) return
-      swipe.reverse = dx * swipe.direction < 0 ? swipe.reverse + dx : 0
-      const { previous, before } = swipe
-      const rising = previous >= Math.max(2, before * 1.35) && speed >= before * 2.2
-      const burst = (gap > 45 || speed >= threshold) && speed >= previous * 2.2
-      swipe.rises = speed > previous ? swipe.rises + 1 : 0
-      const gentle = swipe.rises >= 4 && speed >= 5 && before <= 4
-      // Some trackpads omit phase boundaries. A fading tail followed by
-      // renewed acceleration can start a new gesture even without "ended".
-      const renewed = (!swipe.tracking || before <= 4) && now - swipe.committed > 85 &&
-        (gentle || (speed >= 8 && speed > previous * 1.15 && (rising || burst)))
-      if (Math.abs(swipe.reverse) < 6 && !renewed) {
-        if (!swipe.reverse) {
-          swipe.before = previous
-          swipe.previous = speed
-        }
-        return
-      }
-      this.swipe = swipe = { x: swipe.reverse ? swipe.reverse - dx : 0, y: 0, last: now }
+    if (this.swipe.direction) {
+      const next = nextSwipe(this.swipe, dx, delta.y, now, threshold)
+      if (!next) return
+      this.swipe = next
     }
+    const swipe = this.swipe
+    swipe.last = now
     swipe.x += dx
     swipe.y += delta.y
     const x = Math.abs(swipe.x), y = Math.abs(swipe.y)
-    if (!swipe.axis && Math.max(x, y) >= 7) {
-      if (x > y * 1.35) swipe.axis = 'x'
-      if (y > x * 1.35) swipe.axis = 'y'
-    }
+    // A horizontal first sample can be the start of a vertical scroll.
+    // Keep checking the full displacement until we commit to a page.
+    if (swipe.axis === 'y') return
+    if (y >= 7 && y > x * 1.35) swipe.axis = 'y'
+    else swipe.axis = x >= 7 && x > y * 1.35 ? 'x' : undefined
     if (swipe.axis !== 'x') return
     if (x >= threshold) {
-      swipe.previous = swipe.before = speed
+      swipe.previous = swipe.before = Math.abs(dx)
       swipe.committed = now
       swipe.direction = Math.sign(swipe.x)
       swipe.reverse = swipe.rises = 0

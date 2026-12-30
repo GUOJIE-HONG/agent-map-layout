@@ -1,4 +1,5 @@
 import { div, image } from 'gpui-kit'
+import { noticeFrame } from './alerts.js'
 
 const statuses = { working: '執行中', blocked: '需要處理', done: '已完成', idle: '閒置' }
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(v, hi))
@@ -19,7 +20,7 @@ function measure(text, size) {
   return Math.ceil(units * size) + 6
 }
 
-function place(point, w, h, frame, taken) {
+function place(point, w, h, frame, taken, notice) {
   const { x, y, r, node } = point
   const gap = r + (!node.parent || node.status === 'blocked' ? 15 : 10)
   const right = [x + gap, y - h / 2, 'left'], left = [x - gap - w, y - h / 2, 'right']
@@ -33,7 +34,8 @@ function place(point, w, h, frame, taken) {
   for (const offset of [0, 1, -1, 2, -2, 3, -3]) {
     for (const [cx, cy, align] of choices) {
       const x = clamp(cx, 7, frame.width - w - 7)
-      const y = clamp(cy + offset * (h + 4), 3, frame.height - 50 - h)
+      const top = x + w > notice.x - 6 ? notice.y + notice.h + 6 : 3
+      const y = clamp(cy + offset * (h + 4), top, frame.height - 50 - h)
       let area = 0
       for (const box of taken) {
         const dx = Math.min(x + w, box.x + box.w) - Math.max(x, box.x)
@@ -52,7 +54,7 @@ function place(point, w, h, frame, taken) {
 
 // Resolve collisions on the full-size sphere. Following each moving node
 // from that anchor avoids flipping the label to a different side mid-slide.
-export function labels(points, frame, projected = points) {
+export function labels(points, frame, projected, colors) {
   const anchors = new Map(projected.map(point => [point.node, point]))
   const taken = points.map(p => {
     const margin = p.r + (!p.node.parent || p.node.status === 'blocked' ? 8 : 2)
@@ -60,6 +62,7 @@ export function labels(points, frame, projected = points) {
   })
   const priority = p => (p.node.status === 'blocked' ? 4 : 0) + (p.node.parent ? 0 : 2) + p.z
   const narrow = frame.width < 850
+  const notice = noticeFrame(frame.width)
   return [...points].sort((a, b) => priority(b) - priority(a)).map(point => {
     const { node } = point
     const root = !node.parent, urgent = node.status === 'blocked'
@@ -73,15 +76,15 @@ export function labels(points, frame, projected = points) {
     const limit = Math.min(260, frame.width * (narrow ? 0.24 : 0.2))
     const w = Math.min(limit, Math.max(measure(node.name, titleSize), measure(detail, subSize)))
     const h = Math.ceil(titleSize * 1.33 + subSize * 1.35 + 3)
-    const slot = place(point, w, h, frame, taken)
+    const slot = place(point, w, h, frame, taken, notice)
     taken.push(slot)
     const anchor = anchors.get(node)
     const box = { ...slot, x: slot.x + (anchor.x - point.x), y: slot.y + (anchor.y - point.y) }
     anchor.label = box
     const description = [node.name, root ? '主 agent' : '子任務', node.app, node.address, state].join('，')
-    const color = root || urgent ? '#62FF99' : node.status === 'done' ? '#B0E7EE' : '#ADD3B8'
+    const color = root || urgent ? colors.accent : node.status === 'done' ? '#B0E7EE' : '#ADD3B8'
     const label = div().id('label-' + node.address).absolute().left(box.x).top(box.y).w(w).h(h)
-      .tooltip(description).accessibility_label(description).text_color('#EDFFF3')
+      .tooltip(description).accessibility_label(description).text_color(colors.foreground)
       .opacity(!urgent && (point.z < -0.15 || node.status === 'idle') ? 0.86 : 1)
       .child(image('mods/agent-map/shade.svg').absolute().left(-16).top(-8).w(w + 32).h(h + 16))
     if (box.align === 'center') label.text_center()

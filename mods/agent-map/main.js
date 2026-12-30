@@ -1,10 +1,9 @@
 import { View, div } from 'gpui-kit'
-import { closeOverlay, props, settings, window, checking, layoutOptions, nextCommand, run } from 'herdr'
+import { closeOverlay, props, settings, window, checking, layoutOptions, nextCommand, run, setAgentOrder, theme } from 'herdr'
 import { back, closeBar, openSession, route, sessionHeader, snapshot, startNavigation } from './navigation.js'
 import { AlertBar } from './alert-view.js'
 import { agentToast, toast } from './toast.js'
 import { bar } from './chrome.js'
-import { watchUsage } from './usage-bar.js'
 import { viewport } from './projection.js'
 import { scene } from './globe.js'
 import { MapInput } from './gestures.js'
@@ -13,8 +12,8 @@ export default class AgentMap extends View {
   init(_props, cx) {
     if (props()?.part === 'bar') {
       this.overlay = props().overlay
-      this.navigation = this.overlay ? route : startNavigation()
-      this.stopUsage = watchUsage(cx, this.overlay)
+      this.navigation = this.overlay ? route : startNavigation(cx)
+      if (this.overlay) this.stopUsage = this.navigation?.usage.watch(cx, this.overlay)
       if (this.navigation) this.alertBar = new AlertBar(this.navigation, cx)
       if (this.overlay) return
       if (!checking()) cx.spawn(async () => {
@@ -91,7 +90,7 @@ export default class AgentMap extends View {
     }
     if (this.input.reduced) return open(cx)
     this.entering = point
-    this.input.zoom = point.node.address
+    this.input.zoom = point.node
     cx.notify()
     // GPUI animates the reveal. Re-read the target only when ready to focus.
     cx.timer.after(340, cx => {
@@ -166,7 +165,8 @@ export default class AgentMap extends View {
     const live = snapshot()
     const { map } = live
     const current = map.find(space => space.active) ?? map[0]
-    const root = div().id('root').size_full().relative().overflow_hidden().bg('#000704').text_color('#EDFFF3')
+    const colors = theme()
+    const root = div().id('root').size_full().relative().overflow_hidden().bg(colors.canvas).text_color(colors.foreground)
       .on_size_change((size, cx) => {
         this.size = size
         cx.notify()
@@ -175,13 +175,14 @@ export default class AgentMap extends View {
     const width = this.size ? this.size.width / zoom : 1240
     const height = this.size ? this.size.height / zoom : 734
     if (props()?.part === 'bar') {
-      bar(root, map, current, width, sessionHeader(live, this.overlay))
+      bar(root, map, current, width, sessionHeader(live, this.overlay), this.navigation?.usage.rows)
       if (this.alertBar && (this.overlay || null) === (route?.overlay || null)) {
         return this.alertBar.render(root, map, width, cx)
       }
       this.alertBar?.stop()
       return root
     }
+    setAgentOrder(map.flatMap(space => space.nodes.map(node => node.address)))
     if (route) this.input.views = route.views
     this.showingWait = current?.nodes.some(n => n.status === 'blocked' && n.since)
     for (const id of this.slots.keys()) {
@@ -194,7 +195,7 @@ export default class AgentMap extends View {
       route.returning = false
       this.entering = null
       this.input.session = false
-      this.input.zoom = this.input.view?.selected?.address
+      this.input.zoom = this.input.view?.selected
       cx.timer.after(0, cx => {
         if (!route || route.session || this.entering) return
         this.keyboard.focus()

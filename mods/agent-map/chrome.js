@@ -1,19 +1,17 @@
 import { div, image } from 'gpui-kit'
-import { run, window } from 'herdr'
+import { run, theme, window } from 'herdr'
 import { usageBar } from './usage-bar.js'
 
-const muted = '#A2C7AF'
-
-function windowControls() {
+function windowControls(colors) {
   return div().absolute().right(6).h_full().flex().items_center()
     .children([['minimize', '−', '最小化'], ['maximize', '□', '最大化'], ['close', '×', '關閉']]
       .map(([action, symbol, hint]) => div().id('window-' + action).tooltip(hint).w(32).h(30)
-        .text_center().text_size(19).rounded(6).hover(s => s.bg('#163524'))
+        .text_center().text_size(19).rounded(6).hover(s => s.bg(colors.hover))
         .on_mouse_down('left', (_, cx) => cx.stop_propagation())
         .on_click(() => run('window.' + action)).child(symbol)))
 }
 
-function arrow(direction, target, small) {
+function arrow(direction, target, small, colors) {
   const previous = direction < 0
   const hint = previous ? '上一個工作區' : '下一個工作區'
   const button = div().id(previous ? 'previous' : 'next').size(small ? 30 : 38).flex_none()
@@ -21,40 +19,41 @@ function arrow(direction, target, small) {
     .accessibility_label(hint).on_mouse_down('left', (_, cx) => cx.stop_propagation())
     .child(previous ? '‹' : '›')
   if (!target) return button.opacity(0.27)
-  return button.tooltip(hint + ' · ' + target.name).cursor_pointer().hover(s => s.bg('#163524'))
+  return button.tooltip(hint + ' · ' + target.name).cursor_pointer().hover(s => s.bg(colors.hover))
     .on_click(() => run(previous ? 'agent-map.previous' : 'agent-map.next'))
 }
 
-function sessionBar(root, { space, session }, width, small) {
+function sessionBar(root, { space, session }, width, small, colors) {
   const duplicate = space.nodes.some(n => n.name === session.name && n.address !== session.address)
   const tool = duplicate ? session.app + ' · ' + session.address : session.app
   const back = div().id('back').flex_none().flex().items_center().gap(8)
-    .px(9).h(38).rounded(7).cursor_pointer().hover(s => s.bg('#163524'))
+    .px(9).h(38).rounded(7).cursor_pointer().hover(s => s.bg(colors.hover))
     .on_mouse_down('left', (_, cx) => cx.stop_propagation())
     .on_click(() => run('agent-map.back')).accessibility_label('返回圖譜')
     .child(div().text_size(21).child('←')).child('返回圖譜')
   root.text_size(small ? 13 : 16).child(back)
-    .child(div().flex_none().border_l(1).border_color('#315341').pl(small ? 9 : 20)
-      .text_color(muted).max_w(width * 0.17).truncate().child(space.name))
-    .child(div().text_color(muted).child('›'))
+    .child(div().flex_none().border_l(1).border_color(colors.border).pl(small ? 9 : 20)
+      .text_color(colors.muted).max_w(width * 0.17).truncate().child(space.name))
+    .child(div().text_color(colors.muted).child('›'))
     .child(div().font_bold().min_w(0).max_w(width * 0.25).truncate()
       .tooltip(session.name + ' · ' + session.address).child(session.name))
-    .child(div().text_color(muted).truncate().child(tool))
+    .child(div().text_color(colors.muted).truncate().child(tool))
 }
 
-export function bar(root, map, current, width, active) {
+export function bar(root, map, current, width, active, usage) {
+  const colors = theme()
   const os = window()
   const left = os?.platform === 'macos' && !os?.fullscreen ? 86 : 26
   const small = width < 950
   const right = os?.buttons ? 112 : small ? 12 : 30
   const usageWidth = Math.min(448, Math.max(190, (width - left - right) * 0.37))
   const end = width - right - usageWidth - 10
-  root.bg('#020C07').border_b(1).border_color('#1C3528')
+  root.bg(colors.chrome).border_b(1).border_color(colors.border)
     .flex().items_center().pl(left).pr(width - end).gap(small ? 8 : 14)
-    .child(usageBar(usageWidth, right))
-  if (os?.buttons) root.child(windowControls())
+    .child(usageBar(usageWidth, right, colors, usage))
+  if (os?.buttons) root.child(windowControls(colors))
   if (active) {
-    sessionBar(root, active, width, small)
+    sessionBar(root, active, width, small, colors)
     return root
   }
 
@@ -63,8 +62,8 @@ export function bar(root, map, current, width, active) {
   if (stacked) title.flex_col()
   if (!small) title.child(image('mods/agent-map/mark.svg').w(30).h(30))
   title.child(div().font_bold().text_size(small ? 16 : 21).child('Agent Map'))
-    .child(div().when(!stacked, el => el.border_l(1).border_color('#315341').pl(small ? 9 : 19))
-      .text_size(small ? 12 : 14).text_color(muted).child((current?.nodes.length ?? 0) + ' 個 agent'))
+    .child(div().when(!stacked, el => el.border_l(1).border_color(colors.border).pl(small ? 9 : 19))
+      .text_size(small ? 12 : 14).text_color(colors.muted).child((current?.nodes.length ?? 0) + ' 個 agent'))
   const brand = end - left > 250
   if (brand) root.child(title)
 
@@ -74,30 +73,31 @@ export function bar(root, map, current, width, active) {
   const x = Math.max(start, Math.min((width - trackWidth) / 2, end - trackWidth))
   const track = div().absolute().left(x).w(trackWidth)
     .flex().items_center().justify_center().gap(small ? 7 : 14)
-  track.child(arrow(-1, map[index - 1], small))
+  track.child(arrow(-1, map[index - 1], small, colors))
   track.child(div().min_w(0).font_bold().text_size(small ? 17 : 23).truncate()
     .tooltip(current?.name ?? '沒有工作區').child(current?.name ?? '沒有工作區'))
-  if (current && trackWidth >= 200) track.child(div().flex_none().text_size(14).text_color(muted).child((index + 1) + ' / ' + map.length))
-  track.child(arrow(1, map[index + 1], small))
+  if (current && trackWidth >= 200) track.child(div().flex_none().text_size(14).text_color(colors.muted).child((index + 1) + ' / ' + map.length))
+  track.child(arrow(1, map[index + 1], small, colors))
   return root.child(track)
 }
 
 export function position(root, map, current, { width, height, radius, y }) {
+  const colors = theme()
   const index = map.indexOf(current)
   for (const direction of [-1, 1]) {
     const neighbor = map[index + direction]
     if (!neighbor) continue
     const inset = width * 0.026
     const title = div().absolute().top(Math.min(height - 84, y + radius * 0.7)).max_w(width * 0.18)
-      .text_color(muted).font_semibold().text_size(width < 760 ? 13 : 15).truncate().child(neighbor.name)
+      .text_color(colors.muted).font_semibold().text_size(width < 760 ? 13 : 15).truncate().child(neighbor.name)
     root.child(direction < 0 ? title.left(inset) : title.right(inset))
   }
   const narrow = width < 760
   const guide = div().absolute().bottom(20).w_full().flex().items_center().justify_center()
-    .gap(narrow ? 12 : 24).text_size(narrow ? 12 : 13).text_color(muted)
+    .gap(narrow ? 12 : 24).text_size(narrow ? 12 : 13).text_color(colors.muted)
   const dots = div().flex().items_center().gap(8)
     .children(map.map(space => div().w(space === current ? 20 : 5).h(5).rounded(4)
-      .bg(space === current ? '#62FF99' : '#467450')))
+      .bg(space === current ? colors.accent : '#467450')))
   if (width > 400) guide.child(narrow ? '拖曳旋轉' : '球內按住拖曳旋轉')
   if (!narrow) guide.child('點節點開啟 session')
   guide.child(dots)

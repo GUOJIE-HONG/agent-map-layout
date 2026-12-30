@@ -3,6 +3,30 @@ function connected(address, machines) {
   return machines.some(m => m.name === machine && m.layout === 'ready')
 }
 
+function sameAgent(node, other) {
+  return other && node.address === other.address && node.space === other.space &&
+    node.created === other.created && node.program === other.program
+}
+
+export function sameSession(node, target) {
+  return sameAgent(node, target) && node.generation === target.generation
+}
+
+export function selection({ address, space, created, program, generation }) {
+  return { address, space, created, program, generation }
+}
+
+function resolve(target, { map, terminals, machines }) {
+  const space = map.find(s => s.id === target.space)
+  const node = space?.nodes.find(n => sameSession(n, target))
+  const terminal = terminals.find(t => t.address === target.address)
+  let warning
+  if (!connected(target.address, machines)) warning = '目前無法連線至這個 session。'
+  else if (terminal?.state !== 'live') warning = '這個 session 已結束。'
+  else if (!node || terminal.program?.shell) warning = '找不到原來的 agent，請重新選取。'
+  return { space, node, warning }
+}
+
 export class SessionRoute {
   constructor(views = new Map()) {
     this.views = views
@@ -10,14 +34,15 @@ export class SessionRoute {
     this.serial = 0
   }
 
-  // Herdr has no immutable agent-process ID. Discard pending clicks when an
-  // address drops out, even if the next report reuses every visible field.
+  // Herdr has no immutable process ID. An address that disappears or
+  // changes identity cannot revive a pending click by switching back.
   observe(live) {
     const next = new Map()
     for (const space of live.map) {
       for (const node of space.nodes) {
-        node.generation = this.generations.get(node.address) ?? ++this.serial
-        if (connected(node.address, live.machines)) next.set(node.address, node.generation)
+        const previous = this.generations.get(node.address)
+        node.generation = sameAgent(node, previous) ? previous.generation : ++this.serial
+        if (connected(node.address, live.machines)) next.set(node.address, node)
       }
     }
     this.generations = next
@@ -35,28 +60,20 @@ export class SessionRoute {
     return result
   }
 
-  back({ map }, warning) {
-    const { address, created, space: id } = this.session
-    this.session = undefined
-    const space = map.find(s => s.id === id)
+  back(snapshot, warning) {
+    const id = this.session.space
+    const result = resolve(this.session, snapshot)
+    warning ??= result.warning
     const view = this.views.get(id) ?? { yaw: 0, pitch: 0 }
     if (warning) delete view.selected
-    else view.selected = { address, created }
+    else view.selected = selection(this.session)
+    this.session = undefined
     this.views.set(id, view)
-    return { space, view, warning }
+    return { space: result.space, view, warning }
   }
 
-  open(target, { map, terminals, machines }) {
-    const space = map.find(s => s.id === target.space)
-    const node = space?.nodes.find(n => n.address === target.address)
-    const terminal = terminals.find(t => t.address === target.address)
-    let warning
-    if (!connected(target.address, machines)) warning = '目前無法連線至這個 session。'
-    else if (terminal?.state !== 'live') warning = '這個 session 已結束。'
-    else if (!node || terminal.program?.shell || node.created !== target.created ||
-      node.program !== target.program || node.generation !== target.generation) {
-      warning = '找不到原來的 agent，請重新選取。'
-    }
+  open(target, snapshot) {
+    const { space, node, warning } = resolve(target, snapshot)
     if (warning) return { session: this.session, warning }
     this.session = node
     return { session: node, space }

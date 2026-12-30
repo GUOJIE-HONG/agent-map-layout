@@ -45,6 +45,9 @@ export class UsageFeed {
       closed = true
       this.pending = null
       this.rows = []
+      this.failedAt = undefined
+      this.session?.wake?.()
+      this.session = null
     }
   }
 

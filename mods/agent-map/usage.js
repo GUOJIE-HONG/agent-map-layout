@@ -19,10 +19,6 @@ function period(window) {
   return { label: periodLabel(window), remaining, low: remaining !== null && remaining < 20, reset: localTime(resets) }
 }
 
-export function usageRows(text, now, previous = []) {
-  return usageBatch(text, now, previous)?.rows ?? expiredUsage(previous)
-}
-
 export function expiredUsage(previous) {
   return previous.map(row => row.windows.length ? { ...row, status: '已過期' } : row)
 }

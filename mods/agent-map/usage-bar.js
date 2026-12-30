@@ -1,37 +1,25 @@
 import { div } from 'gpui-kit'
-import { appHome, checking, exec, home, readTextFile, shared, window } from 'herdr'
-import { UsageFeed } from './usage-feed.js'
 import { usageDetails, usagePercent } from './usage.js'
 
-const muted = '#A2C7AF'
 const amber = '#FFBD58'
 
-// The map and session are separate views of the same local accounts.
-// Keep only display fields in memory, never the provider's cache or errors.
-const feed = new UsageFeed({ appHome, checking, exec, home, readTextFile, shared, window })
-
-export function watchUsage(cx, overlay) {
-  return feed.watch(cx, overlay)
-}
-
-function gauge({ label, remaining, low }, width) {
+function gauge({ label, remaining, low }, width, colors) {
   const track = width >= 105 && remaining !== null
   const cell = div().flex_none().w(width).flex().items_center().justify_end().gap(track ? 7 : 3)
-    .child(div().min_w(0).truncate().text_color(muted).child(label))
+    .child(div().min_w(0).truncate().text_color(colors.muted).child(label))
   if (track) {
     const length = Math.min(49, width - 84)
     cell.child(div().w(length).h(5).flex_none().rounded(1).overflow_hidden().bg('#244838')
-      .child(div().w(length * remaining / 100).h(5).bg(low ? amber : '#55EF95')))
+      .child(div().w(length * remaining / 100).h(5).bg(low ? amber : colors.accent)))
   }
   const amount = usagePercent(remaining)
-  return cell.child(div().flex_none().text_right().font_bold().text_color(low ? amber : '#CCFFDD')
+  return cell.child(div().flex_none().text_right().font_bold().text_color(low ? amber : colors.foreground)
     .when(track, el => el.w(42)).child(amount))
 }
 
-export function usageBar(width, right) {
-  const { rows } = feed
+export function usageBar(width, right, colors, rows = []) {
   const panel = div().absolute().right(right).w(width).h_full().flex().items_center().justify_end()
-    .text_size(width < 300 ? 12 : 14).text_color(muted)
+    .text_size(width < 300 ? 12 : 14).text_color(colors.muted)
   if (!rows.length) return panel.child('剩餘額度 · 無資料')
 
   const heading = width >= 420
@@ -39,7 +27,7 @@ export function usageBar(width, right) {
   const area = width - (heading ? 86 : 0)
   const list = div().id('usage').w(area).flex().flex_col()
   if (rows.length > 3) list.h(66).overflow_y_scrollbar().mode('always')
-  if (heading) list.pl(16).border_l(1).border_color('#315341')
+  if (heading) list.pl(16).border_l(1).border_color(colors.border)
   const columns = Math.max(1, ...rows.map(row => row.windows.length))
   const stale = rows.some(row => row.status === '已過期')
   const space = area - (heading ? 17 : 0) - (rows.length > 3 ? 12 : 0)
@@ -54,10 +42,10 @@ export function usageBar(width, right) {
       .tooltip(details).accessibility_label(details).w(space)
     if (nameWidth + row.windows.length * cellWidth > space) account.overflow_x_scroll()
     const title = div().flex_none().w(row.windows.length ? nameWidth : space).flex().items_center().gap(4)
-      .child(div().min_w(0).font_semibold().text_color('#DAF4E3').truncate().text_ellipsis_middle().child(row.name))
+      .child(div().min_w(0).font_semibold().text_color(colors.foreground).truncate().text_ellipsis_middle().child(row.name))
     if (row.status) title.child(div().flex_none().text_size(12).child(row.status))
     account.child(title)
-    for (const w of row.windows) account.child(gauge(w, cellWidth))
+    for (const w of row.windows) account.child(gauge(w, cellWidth, colors))
     list.child(account)
   })
   return panel.child(list)

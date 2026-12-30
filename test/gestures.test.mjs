@@ -70,6 +70,18 @@ test('每次原生 started 都能向下一區移動，過場中再滑無須點�
   assert.equal(controls.current.id, 'docs')
 })
 
+test('起手水平後轉為垂直捲動，橫向累積達門檻也不切頁或留在預覽位置', () => {
+  const controls = input()
+  controls.wheel(scroll(-8, 'started'), 0)
+  for (let i = 1; i <= 7; i++) {
+    controls.wheel({ delta: { x: -8, y: 34 }, touch_phase: 'moved' }, i * 12)
+  }
+  assert.equal(controls.current.id, 'accounts')
+  assert.equal(controls.preview, 0)
+  controls.wheel(scroll(-80, 'started'), 110)
+  assert.equal(controls.current.id, 'checkout')
+})
+
 test('原生手勢結束、取消或縮放後，短滑的位移歸零，不能累積到下次滑動', () => {
   for (const phase of ['ended', 'cancelled', 'pinch']) {
     const controls = input()
@@ -176,6 +188,22 @@ test('同址任務重建後，不讓原本選取位置指向新工作', () => {
   controls.current.nodes = [{ ...point.node, created: 4231 }]
   controls.update(controls.map, frame)
   assert.equal(controls.view.selected, undefined)
+})
+
+test('選取跟著原工作，更新名稱仍保留，換程式或同址重啟就清除', () => {
+  const node = { ...point.node, program: 'codex', generation: 7 }
+  for (const change of [{ program: 'claude-code' }, { generation: 8 }]) {
+    const controls = input()
+    controls.current.nodes = [node]
+    controls.press(frame, [{ ...point, node }])
+    controls.release(frame)
+    controls.current.nodes = [{ ...node, name: 'Review' }]
+    controls.update(controls.map, frame)
+    assert.equal(controls.view.selected?.address, node.address)
+    controls.current.nodes = [{ ...node, ...change }]
+    controls.update(controls.map, frame)
+    assert.equal(controls.view.selected, undefined)
+  }
 })
 
 test('未達切頁意圖只跟手預覽，結束即回正，降低動態效果時不位移', () => {
