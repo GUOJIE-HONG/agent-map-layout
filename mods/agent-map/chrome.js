@@ -1,5 +1,6 @@
 import { div, image } from 'gpui-kit'
 import { run, window } from 'herdr'
+import { usageBar } from './usage-bar.js'
 
 const muted = '#A2C7AF'
 
@@ -45,29 +46,40 @@ export function bar(root, map, current, width, active) {
   const os = window()
   const left = os?.platform === 'macos' && !os?.fullscreen ? 86 : 26
   const small = width < 950
+  const right = os?.buttons ? 112 : small ? 12 : 30
+  const usageWidth = Math.min(448, Math.max(190, (width - left - right) * 0.37))
+  const end = width - right - usageWidth - 10
   root.bg('#020C07').border_b(1).border_color('#1C3528')
-    .flex().items_center().pl(left).gap(small ? 8 : 14)
+    .flex().items_center().pl(left).pr(width - end).gap(small ? 8 : 14)
+    .child(usageBar(usageWidth, right))
+  if (os?.buttons) root.child(windowControls())
   if (active) {
     sessionBar(root, active, width, small)
-    if (os?.buttons) root.child(windowControls())
     return root
   }
-  if (width >= 760) root.child(image('mods/agent-map/mark.svg').w(30).h(30))
-  root.child(div().font_bold().text_size(small ? 16 : 21).child('Agent Map'))
-    .child(div().border_l(1).border_color('#315341').pl(small ? 9 : 19)
-      .text_size(small ? 12 : 14).text_color(muted).child((current?.nodes.length ?? 0) + ' 個 agent'))
 
+  const stacked = width < 860
+  const title = div().flex().items_center().gap(stacked ? 3 : small ? 8 : 14)
+  if (stacked) title.flex_col()
+  if (!small) title.child(image('mods/agent-map/mark.svg').w(30).h(30))
+  title.child(div().font_bold().text_size(small ? 16 : 21).child('Agent Map'))
+    .child(div().when(!stacked, el => el.border_l(1).border_color('#315341').pl(small ? 9 : 19))
+      .text_size(small ? 12 : 14).text_color(muted).child((current?.nodes.length ?? 0) + ' 個 agent'))
+  const brand = end - left > 250
+  if (brand) root.child(title)
+
+  const start = left + (brand ? stacked ? 98 : small ? 176 : 270 : 0)
   const index = map.indexOf(current)
-  const trackWidth = Math.min(400, width * (small ? 0.37 : 0.35))
-  const track = div().absolute().left((width - trackWidth) / 2).w(trackWidth)
+  const trackWidth = Math.max(0, Math.min(end - start, 400, width * 0.35))
+  const x = Math.max(start, Math.min((width - trackWidth) / 2, end - trackWidth))
+  const track = div().absolute().left(x).w(trackWidth)
     .flex().items_center().justify_center().gap(small ? 7 : 14)
   track.child(arrow(-1, map[index - 1], small))
-  track.child(div().min_w(0).font_bold().text_size(small ? 17 : 23).truncate().child(current?.name ?? '沒有工作區'))
-  if (current) track.child(div().flex_none().text_size(14).text_color(muted).child((index + 1) + ' / ' + map.length))
+  track.child(div().min_w(0).font_bold().text_size(small ? 17 : 23).truncate()
+    .tooltip(current?.name ?? '沒有工作區').child(current?.name ?? '沒有工作區'))
+  if (current && trackWidth >= 200) track.child(div().flex_none().text_size(14).text_color(muted).child((index + 1) + ' / ' + map.length))
   track.child(arrow(1, map[index + 1], small))
-  root.child(track)
-  if (os?.buttons) root.child(windowControls())
-  return root
+  return root.child(track)
 }
 
 export function position(root, map, current, { width, height, radius, y }) {

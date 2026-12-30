@@ -2,6 +2,7 @@ import { View, div } from 'gpui-kit'
 import { props, settings, window, checking, layoutOptions, nextCommand, run } from 'herdr'
 import { back, closeBar, openSession, route, sessionHeader, snapshot, startNavigation } from './navigation.js'
 import { bar } from './chrome.js'
+import { watchUsage } from './usage-bar.js'
 import { viewport } from './projection.js'
 import { scene } from './globe.js'
 import { MapInput } from './gestures.js'
@@ -11,6 +12,7 @@ export default class AgentMap extends View {
     if (props()?.part === 'bar') {
       this.overlay = props().overlay
       this.navigation = this.overlay ? route : startNavigation()
+      watchUsage(cx, this.overlay)
       if (this.overlay) return
       if (!checking()) cx.spawn(async () => {
         for (;;) if (await nextCommand() === 'back') back()

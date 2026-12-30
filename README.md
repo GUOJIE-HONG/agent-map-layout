@@ -8,6 +8,14 @@ Herdr 的原生球形工作區圖譜。從 layout 選單選取 **Agent Map** 即
 
 Herdr 0.1.21 的 `{ "agent": "focused" }` 區塊在目標結束時會自動改選其他 agent。為了避免輸入送錯，Agent Map 會先核對連線、完整 terminal 地址和 agent 身分，再用 Herdr 內嵌的滿版 dialog 顯示固定地址的 terminal 區塊，並以 `agent.focus` 同步選取。沒有獨立 pane 的子任務也能直接接收輸入。目標失效時會提示並收回圖譜，不會另開 shell。
 
+## 剩餘額度
+
+圖譜和 session 右上角共用 Codex、Claude 的帳號額度。將滑鼠停在帳號上，可查看完整名稱、各週期的餘額與本機時間的重置時刻。低於 20% 時會顯示琥珀色。超過三個帳號時，可在額度區上下捲動。
+
+Agent Map 每分鐘讀取既有 Herdr 用量整合的本機快取。macOS 位於 `~/Library/Caches/herdr-sessions/usage.json`，Windows 預設為 `~/AppData/Local/herdr-sessions/usage.json`。只顯示來源提供的帳號和週期，沒讀值會標示「無資料」。來源要求登入時會隱藏舊值。上次成功讀取超過 10 分鐘、週期已過重置時間，或更新失敗時，仍可看到標示「已過期」的上次餘額。
+
+切離 Dragonball 後，原本的用量整合可能暫停更新。需要新讀值時，可切回原本的 Dragonball layout，等 `dbz-status` 完成下一輪更新，再回到 Agent Map。Agent Map 不會啟動帳號服務、變更登入或另存用量。
+
 ## 安裝
 
 已在 macOS 27.3.1、Herdr App 0.1.21、hc 0.1.23 驗證。先安裝 Herdr App，另需 Node.js 22.7 以上執行安裝與測試。執行中的圖譜只使用 Herdr 內建的 JavaScript 與 GPUI Kit。
