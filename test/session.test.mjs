@@ -179,3 +179,85 @@ test('返回時保留原 session 的完整身分，返回前換程式則清除�
   assert.equal(result.view.selected, undefined)
   assert.match(result.warning, /重新選取/)
 })
+
+function shellLive(route, changes = {}) {
+  const terminal = {
+    address: 't4', state: 'live', created_ms: 1798612990000, status: null,
+    labels: { 'herdr.space': 'demo', 'herdr.tab': 'tab4' },
+    program: { name: 'zsh', key: 'shell', shell: true }, ...changes,
+  }
+  return route.observe(live(terminal))
+}
+
+test('從 Terminal 清單進入，啟動和退出主代理都留在原 shell，返回時保留視角和仍有效的選取', () => {
+  const route = new SessionRoute()
+  const start = shellLive(route)
+  route.open(start.map[0].nodes[0], start)
+  const { view } = route.back(start)
+  Object.assign(view, { yaw: -0.8, pitch: 0.26 })
+  const expected = structuredClone(view)
+  const target = start.map[0].shells[0]
+  assert.equal(route.open(target, start).session?.address, 't4')
+  const running = shellLive(route, { ...terminal('t4'), created_ms: 1798612990000 })
+  assert.equal(route.check(running).session?.address, 't4')
+  const finished = shellLive(route)
+  assert.equal(route.check(finished).session?.address, 't4')
+  assert.deepEqual(route.back(finished).view, expected)
+})
+
+test('清單開啟前若已換成代理、失聯或同址重建，不能把舊點擊交給另一份工作', () => {
+  const route = new SessionRoute()
+  const start = shellLive(route)
+  const target = start.map[0].shells[0]
+  const running = shellLive(route, { status: 'working', program: { name: 'Codex', agent: true } })
+  assert.match(route.open(target, running).warning, /終端機/)
+  assert.match(route.open(target, shellLive(route, { created_ms: 1798612991000 })).warning, /終端機/)
+  route.observe({ ...shellLive(route), machines: [] })
+  assert.match(route.open(target, shellLive(route)).warning, /終端機/)
+  assert.equal(route.session, undefined)
+})
+
+test('從節點進入後退出代理，以及從兩種入口關閉終端機，均回原圖並保留另一個仍有效的選取', () => {
+  for (const [entry, end] of [['agent', 'shell'], ['agent', 'finished'], ['terminal', 'finished']]) {
+    const route = new SessionRoute()
+    const start = shellLive(route, entry === 'agent' ? { status: 'working', program: { name: 'Codex', agent: true } } : {})
+    route.open(start.map[0].nodes[0], start)
+    const { view } = route.back(start)
+    Object.assign(view, { yaw: 1.05, pitch: -0.16 })
+    const expected = structuredClone(view)
+    const space = start.map[0]
+    const target = entry === 'terminal' ? space.shells[0] : space.nodes.find(n => n.address === 't4')
+    assert.equal(route.open(target, start).session?.address, 't4')
+    const result = route.check(shellLive(route, end === 'finished' ? { state: 'finished' } : {}), { terminal: 't1' })
+    assert.equal(result.space.id, 'demo')
+    assert.equal(route.session, undefined)
+    assert.deepEqual(result.view, expected)
+  }
+})
+
+test('Herdr 已辨識的 CLI 在首次回報前即可進入，開始回報後不跳離，同址換程序才回圖', () => {
+  for (const [key, app] of [['codex', 'codex'], ['claude', 'claude-code']]) {
+    const route = new SessionRoute()
+    const tools = { program: { key, name: key, shell: false, agent: false }, foreground: { pid: 201 } }
+    const start = shellLive(route, tools)
+    const target = start.map[0].nodes.find(n => n.address === 't4')
+    assert.equal(target?.status, 'unknown')
+    assert.equal(route.open(target, start).session?.address, 't4')
+    const running = { ...tools, report: { app }, status: 'working' }
+    assert.equal(route.check(shellLive(route, running)).session?.status, 'working')
+    assert.match(route.check(shellLive(route, { ...running, foreground: { pid: 202 } })).warning, /重新選取/)
+    assert.equal(route.session, undefined)
+  }
+})
+
+test('從 Terminal 返回時保留原選取，不播放從其他代理返回的縮放', () => {
+  const route = new SessionRoute()
+  const start = shellLive(route)
+  const agent = start.map[0].nodes[0]
+  route.open(agent, start)
+  assert.equal(route.back(start).reveal?.address, agent.address)
+  route.open(start.map[0].shells[0], start)
+  const back = route.back(start)
+  assert.equal(back.view.selected.address, agent.address)
+  assert.equal(back.reveal, undefined)
+})

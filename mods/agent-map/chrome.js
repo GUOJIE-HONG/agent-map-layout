@@ -1,6 +1,17 @@
 import { div, image } from 'gpui-kit'
-import { run, theme, window } from 'herdr'
+import { openOverlay, run, theme, window } from 'herdr'
 import { usageBar } from './usage-bar.js'
+
+function workspaceButton(label, hint, mode, space, colors) {
+  return div().id('workspace-' + mode).tooltip(hint).accessibility_label(hint).cursor_pointer()
+    .flex_none().flex().items_center().justify_center().h(32).rounded(7)
+    .text_color(colors.accent).hover(s => s.bg(colors.hover))
+    .on_mouse_down('left', (_, cx) => cx.stop_propagation())
+    .on_click(() => openOverlay({
+      kind: 'dialog', mod: 'agent-map', width: 380,
+      props: { part: 'workspace', mode, space },
+    })).child(label)
+}
 
 function windowControls(colors) {
   return div().absolute().right(6).h_full().flex().items_center()
@@ -24,7 +35,7 @@ function arrow(direction, target, small, colors) {
 }
 
 function sessionBar(root, { space, session }, width, small, colors) {
-  const duplicate = space.nodes.some(n => n.name === session.name && n.address !== session.address)
+  const duplicate = session.kind === 'terminal' || space.nodes.some(n => n.name === session.name && n.address !== session.address)
   const tool = duplicate ? session.app + ' · ' + session.address : session.app
   const back = div().id('back').flex_none().flex().items_center().gap(8)
     .px(9).h(38).rounded(7).cursor_pointer().hover(s => s.bg(colors.hover))
@@ -92,8 +103,9 @@ export function bar(root, map, current, width, active, usage, tracking) {
   track.child(arrow(-1, map[index - 1], small, colors))
   track.child(div().min_w(0).font_bold().text_size(small ? 17 : 23).truncate()
     .tooltip(current?.name ?? '沒有工作區').child(current?.name ?? '沒有工作區'))
-  if (current && trackWidth >= 200) track.child(div().flex_none().text_size(14).text_color(colors.muted).child((index + 1) + ' / ' + map.length))
+  if (current && trackWidth >= 280) track.child(div().flex_none().text_size(14).text_color(colors.muted).child((index + 1) + ' / ' + map.length))
   track.child(arrow(1, map[index + 1], small, colors))
+  track.child(workspaceButton('＋', '新增工作區', 'new', null, colors).w(30).text_size(21))
   return root.child(track)
 }
 
@@ -109,14 +121,18 @@ export function position(root, map, current, { width, height, radius, y }) {
     root.child(direction < 0 ? title.left(inset) : title.right(inset))
   }
   const narrow = width < 760
-  const guide = div().absolute().bottom(20).w_full().flex().items_center().justify_center()
+  const guide = div().absolute().bottom(12).w_full().flex().items_center().justify_center()
     .gap(narrow ? 12 : 24).text_size(narrow ? 12 : 13).text_color(colors.muted)
   const dots = div().flex().items_center().gap(8)
     .children(map.map(space => div().w(space === current ? 20 : 5).h(5).rounded(4)
       .bg(space === current ? colors.accent : '#467450')))
-  if (width > 400) guide.child(narrow ? '拖曳旋轉' : '球內按住拖曳旋轉')
-  if (!narrow) guide.child('點節點開啟 session')
+  if (width > 600) guide.child(narrow ? '拖曳旋轉' : '球內按住拖曳旋轉')
+  guide.child(workspaceButton('＋ 新增 Agent', '在目前工作區啟動主代理', 'agent', current.id, colors)
+    .px(12).border(1).border_color(colors.input).bg(colors.surface))
   guide.child(dots)
-  if (width > 400) guide.child(narrow ? '雙指橫滑換區' : '雙指左右滑動換工作區')
+  const label = 'Terminal（' + current.shells.length + '）'
+  guide.child(workspaceButton(label, label, 'terminals', current.id, colors)
+    .px(12).border(1).border_color(colors.input).bg(colors.surface))
+  if (width > 600) guide.child(narrow ? '雙指橫滑換區' : '雙指左右滑動換工作區')
   return root.child(guide)
 }
