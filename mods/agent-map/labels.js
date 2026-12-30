@@ -37,7 +37,7 @@ function place(point, w, h, frame, taken, notice) {
     for (const [cx, cy, align] of choices) {
       const x = clamp(cx, 7, frame.width - w - 7)
       const top = x + w > notice.x - 6 ? notice.y + notice.h + 6 : 3
-      const y = clamp(cy + offset * (h + 4), top, frame.height - 50 - h)
+      const y = clamp(cy + offset * (h + 4), top, frame.height - (frame.inset ?? 0) - 50 - h)
       let area = 0
       for (const box of taken) {
         const dx = Math.min(x + w, box.x + box.w) - Math.max(x, box.x)

@@ -113,7 +113,10 @@ export function recordHook(state, tool, terminal, hook, at) {
     session.children.push(child)
   }
   if (delegated) {
-    if (owner && (!hook.agent_id || actor)) child.parent = actor
+    if (owner && (!hook.agent_id || actor) && child.parent !== actor) {
+      child.parent = actor
+      child.delegatedAt = at
+    }
     const task = tool === 'claude' ? hook.tool_input?.description : hook.tool_input?.task_name
     if (typeof task === 'string' && task.trim()) child.task = task.trim().replace(/[\r\n]+/g, ' ').slice(0, 128)
     if (child.at) return

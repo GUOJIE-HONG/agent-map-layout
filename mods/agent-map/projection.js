@@ -3,9 +3,11 @@ import { isCore, nodeKey } from './graph.js'
 const clamp = (value, lo, hi) => Math.max(lo, Math.min(value, hi))
 
 export function viewport(width, height) {
-  const y = Math.max(0, (height - 68) / 2)
+  // Herdr may place an update banner in the lower-right corner on launch.
+  const inset = width < 950 ? 50 : 0
+  const y = Math.max(0, (height - 68 - inset) / 2)
   const radius = Math.max(1, Math.min(y - 19, width * (width < 760 ? 0.338 : 0.255)))
-  return { width, height, x: width / 2, y, radius }
+  return { width, height, x: width / 2, y, radius, inset }
 }
 
 // Keep roots near the centre. Fan each branch towards its side of the globe,

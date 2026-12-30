@@ -19,7 +19,7 @@ function emptyBar(width) {
 }
 
 test('沒有工作區時在一般與窄視窗仍能新增工作區、開啟 Herdr 設定', () => {
-  for (const width of [1440, 720]) {
+  for (const width of [1440, 720, 480, 400]) {
     const root = emptyBar(width)
     root.button('Agent Map').click()
     assert.equal(host.command.name, 'app.settings')

@@ -1,3 +1,4 @@
+import { activityTrails } from './activity.js'
 import { Carousel, globes } from './motion.js'
 import { sameSession, selection } from './session.js'
 
@@ -90,7 +91,9 @@ export class MapInput {
 
   globes(now = Date.now()) {
     const page = this.motion?.position(now) ?? this.map.indexOf(this.current)
-    return globes(this.map, this.frame, page)
+    const visible = globes(this.map, this.frame, page)
+    for (const globe of visible) globe.trails = this.session || this.reduced ? [] : activityTrails(globe.space, now)
+    return visible
   }
 
   press({ x, y }, points = []) {

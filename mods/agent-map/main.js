@@ -57,6 +57,7 @@ export default class AgentMap extends View {
   }
 
   async close() {
+    this.nextFrame?.cancel()
     this.exitTimer?.cancel()
     this.stopTracking?.()
     if (this.workspace) this.workspace.closed = true
@@ -237,12 +238,11 @@ export default class AgentMap extends View {
     this.interact(root, zoom)
     // GPUI transitions cannot scale painted paths. Only drive the visible,
     // moving projection, counting time already spent building this frame.
-    const fading = current?.departing.length && !this.input.session
-    if ((this.input.motion?.slide || fading) && !this.nextFrame && window()?.visible) {
+    if ((this.input.motion?.slide || this.input.animating) && !this.nextFrame && window()?.visible) {
       const delay = Math.max(1, 16 - (Date.now() - started))
       this.nextFrame = cx.timer.after(delay, cx => {
         this.nextFrame = null
-        if ((this.input.motion?.slide || fading) && window()?.visible) this.requestFrame(cx)
+        if ((this.input.motion?.slide || this.input.animating) && !route?.session && window()?.visible) this.requestFrame(cx)
       })
     }
     return root

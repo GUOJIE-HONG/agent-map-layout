@@ -2,6 +2,7 @@ import { div, image, PathBuilder } from 'gpui-kit'
 import { theme } from 'herdr'
 import { isCore, nodeKey } from './graph.js'
 import { arrange, project } from './projection.js'
+import { lights } from './trails.js'
 import { surface } from './surface.js'
 import { labels } from './labels.js'
 import { position } from './chrome.js'
@@ -54,12 +55,12 @@ function reveal({ x, y, node }, controls, colors) {
     .transition('left', motion).transition('top', motion).transition('opacity', motion)
 }
 
-function globe({ space, x: centre, radius, distance }, slots, controls, press) {
+function globe({ space, x: centre, radius, distance, trails }, slots, controls, press) {
   const colors = theme()
   const frame = { ...controls.frame, radius }
   const view = controls.views.get(space.id)
   const { width, x, y } = frame
-  const nodes = space.departing.length ? space.nodes.concat(space.departing) : space.nodes
+  const nodes = !controls.reduced && space.departing.length ? space.nodes.concat(space.departing) : space.nodes
   const coords = arrange(nodes, slots.get(space.id))
   slots.set(space.id, coords)
   const points = project(nodes, coords, frame, view)
@@ -72,6 +73,7 @@ function globe({ space, x: centre, radius, distance }, slots, controls, press) {
     const parent = byKey.get(point.node.parent)
     if (parent) content.children(link(point, parent))
   }
+  if (trails.length) content.children(lights(trails, byKey, frame))
   for (const point of points) content.children(bead(point))
   if (distance < 1) {
     const details = div().absolute().inset_0().opacity(1 - distance)
@@ -103,10 +105,13 @@ export function scene(root, controls, slots, press) {
   const { width, height } = frame
   const scale = Math.max(width / 1440, height / 900)
   root.child(asset('rain.png', width / 2, height / 2, scale * 1440, scale * 900))
+  controls.animating = false
   if (!current) {
     return root.flex().items_center().justify_center()
       .child('目前沒有工作區，點頂列的「＋」選擇專案資料夾')
   }
-  for (const page of controls.globes()) root.child(globe(page, slots, controls, press))
+  const pages = controls.globes()
+  controls.animating = !controls.reduced && !controls.session && pages.some(page => page.trails.length || page.space.departing.length)
+  for (const page of pages) root.child(globe(page, slots, controls, press))
   return position(root, map, current, frame)
 }

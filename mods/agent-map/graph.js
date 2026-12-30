@@ -16,7 +16,7 @@ export function terminalLabel(t, key) {
 }
 
 export function buildMap({ spaces, agents, terminals, tracking, now = Date.now() }) {
-  const map = spaces.map(({ id, name, active }) => ({ id, name, active, nodes: [], departing: [], shells: [] }))
+  const map = spaces.map(({ id, name, active }) => ({ id, name, active, nodes: [], departing: [], shells: [], trails: [] }))
   const bySpace = new Map(map.map(s => [s.id, s]))
   const listed = new Map(agents.map(a => [a.address, a]))
   const core = new Map(terminals.map(t => [t.address, t]))
@@ -73,7 +73,10 @@ export function buildMap({ spaces, agents, terminals, tracking, now = Date.now()
   }
   const numbers = new Map()
   const internal = new Map()
-  const identity = (n, id) => JSON.stringify([n.host, n.created, n.pid, n.tool, n.session, id])
+  const identity = (host, tool, session, id) => {
+    const t = core.get(host)
+    return JSON.stringify([host, t?.created_ms, t?.foreground?.pid ?? t?.pid, tool, session, id])
+  }
   for (const { address: host, ...child } of tracking?.agents ?? []) {
     const space = bySpace.get(child.space)
     if (!space) continue
@@ -82,7 +85,7 @@ export function buildMap({ spaces, agents, terminals, tracking, now = Date.now()
     // The hook identifies a hosting process, never an input target.
     const created = core.get(host)?.created_ms
     const pid = core.get(host)?.foreground?.pid ?? core.get(host)?.pid
-    const key = identity({ ...child, host, created, pid }, child.id)
+    const key = identity(host, child.tool, child.session, child.id)
     const role = child.role || '子代理'
     const group = JSON.stringify([child.space, role])
     const number = (numbers.get(group) ?? 0) + 1
@@ -103,7 +106,7 @@ export function buildMap({ spaces, agents, terminals, tracking, now = Date.now()
       for (const member of path.slice(cycle)) member.parent = undefined
       return
     }
-    const parent = node.parent && internal.get(identity(node, node.parent))
+    const parent = node.parent && internal.get(identity(node.host, node.tool, node.session, node.parent))
     if (parent) {
       path.push(node)
       attach(parent)
@@ -120,5 +123,11 @@ export function buildMap({ spaces, agents, terminals, tracking, now = Date.now()
     } else space.nodes.push(node)
   }
   for (const node of internal.values()) attach(node)
+  for (const { space, address, tool, session, id, kind, at } of tracking?.activities ?? []) {
+    // A shared host never implies that the main agent did the work.
+    const node = id ? internal.get(identity(address, tool, session, id)) : session && resolved.get(address)
+    const target = node?.space === space && node.tool === tool && node.session === session ? nodeKey(node) : null
+    bySpace.get(space)?.trails.push({ target, kind, at })
+  }
   return map
 }
