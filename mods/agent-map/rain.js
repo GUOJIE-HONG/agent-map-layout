@@ -3,7 +3,7 @@ import { window } from 'herdr'
 
 // Far to near, in tile heights per cycle. Whole tiles make the restart seamless.
 const speeds = [1, 2, 3]
-const CYCLE = 30000
+const CYCLE = 12000
 
 // A native loop swings back, which would make the rain rise. Transition each
 // layer down once per cycle instead. GPUI only animates a changed target, so a
