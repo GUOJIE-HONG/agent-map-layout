@@ -199,6 +199,36 @@ test('啟動命令先完成時，等 Herdr 發布資料後立即只開啟原工�
   assert.equal(host.overlay.layout?.children[1].content.terminal, 't12')
 })
 
+test('新代理的 SessionStart 比畫面早到時，關閉對話框後仍直接進入該終端機', async t => {
+  const { recordHook } = await import('../mods/agent-map/tracking.js')
+  const dialog = newSpace()
+  host.folder = project
+  desktop()
+  const run = host.exec
+  host.exec = async (...args) => {
+    const result = await run(...args)
+    const term = host.terminals.find(t => t.address === 't12')
+    term.foreground = { pid: 42 }
+    const state = {}
+    recordHook(state, 'claude', term, { hook_event_name: 'SessionStart', session_id: 's1' }, 2500)
+    navigation.route.feed.state = state
+    return result
+  }
+  await click(dialog.render(), '選擇專案資料夾')
+  // Herdr drops tasks started by a mod copy once its overlay closes.
+  const { spawn } = cx
+  t.after(() => { cx.spawn = spawn })
+  const button = dialog.render().button('Claude Code')
+  cx.spawn = work => {
+    cx.spawn = () => {}
+    cx.job = work(cx)
+  }
+  button.click({}, cx)
+  await cx.job
+  assert.equal(snapshot().map[0].nodes.find(n => n.address === 't12').session, 's1')
+  assert.equal(host.overlay?.layout?.children[1].content.terminal, 't12')
+})
+
 const frame = viewport(1280, 800)
 const center = { x: frame.x, y: frame.y }
 

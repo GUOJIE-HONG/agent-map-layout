@@ -115,7 +115,10 @@ export class WorkspaceDialog {
       this.pending = null
       this.timeout?.cancel()
       closeOverlay(this.overlay)
-      openSession(target, cx)
+      // Closing this dialog cancels its tasks, including the tracking check
+      // for a known CLI session. Herdr just returned this exact terminal, so
+      // open it by address without that check.
+      openSession({ ...target, session: undefined }, cx)
     }
   }
 
