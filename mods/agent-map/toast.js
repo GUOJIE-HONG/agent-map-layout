@@ -1,5 +1,6 @@
 import { div, image } from 'gpui-kit'
 import { closeOverlay, run, theme } from 'herdr'
+import { t } from './text.js'
 
 // Herdr 0.1.21 provides no event type. Match all three fields on its two
 // generated agent toasts. Never use a toast title to identify a session.
@@ -34,6 +35,6 @@ export function toast(p, view) {
       cx.write_to_clipboard('hc machine login ' + machine)
       view.copied = true
       cx.notify()
-    }).child(view.copied ? '已複製' : '複製'))
+    }).child(t(view.copied ? 'copied' : 'copy')))
   return row
 }

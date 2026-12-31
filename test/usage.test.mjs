@@ -14,7 +14,7 @@ test('兩個週期分別顯示餘額和本地重置時間，20% 正常，19% 提
   ] }), now)
   assert.deepEqual(rows, [{ name: 'Codex', status: '', windows: [
     { label: '5h', remaining: 20, low: false, reset: '12/31 08:03' },
-    { label: '週', remaining: 19, low: true, reset: '' },
+    { label: 'weekly', remaining: 19, low: true, reset: '' },
   ] }])
 })
 
@@ -28,7 +28,7 @@ test('每個帳號只顯示來源提供的週期，用盡保留 0%，不帶入�
   assert.deepEqual(rows, [
     { name: 'Codex', status: '', windows: [{ label: '5h', remaining: 0, low: true, reset: '' }] },
     { name: 'Codex · demo', status: '', windows: [{ label: '30d', remaining: 100, low: false, reset: '' }] },
-    { name: 'Claude · demo', status: '', windows: [{ label: '週', remaining: 83, low: false, reset: '' }] },
+    { name: 'Claude · demo', status: '', windows: [{ label: 'weekly', remaining: 83, low: false, reset: '' }] },
   ])
 })
 
@@ -40,7 +40,7 @@ test('週期缺少可靠用量就標成無資料，保留其他可用週期，�
     ] }), now)
     assert.deepEqual(rows[0].windows, [
       { label: '5h', remaining: null, low: false, reset: '12/31 08:03' },
-      { label: '週', remaining: 75, low: false, reset: '' },
+      { label: 'weekly', remaining: 75, low: false, reset: '' },
     ])
   }
 })
@@ -51,8 +51,8 @@ test('需登入優先於過期舊值，空帳號明示無資料', () => {
     { agent: 'claude', name: 'claude', stale: true },
   ), now)
   assert.deepEqual(rows, [
-    { name: 'Codex', status: '需登入', windows: [] },
-    { name: 'Claude', status: '無資料', windows: [] },
+    { name: 'Codex', status: 'login', windows: [] },
+    { name: 'Claude', status: 'empty', windows: [] },
   ])
 })
 
@@ -66,7 +66,7 @@ test('批次嘗試時間不能掩蓋過期，仍可查上次餘額與已過的�
     { ...codex, windows: [{ ...windows[0], resets: old }] },
   ]) {
     const { rows: [row] } = usageBatch(cache(account), now)
-    assert.equal(row.status, '已過期')
+    assert.equal(row.status, 'expired')
     assert.equal(row.windows[0].remaining, 59)
   }
   assert.equal(usageBatch(cache({ ...codex, windows, checked: now - 6 * 60000 }), now).rows[0].status, '')
@@ -88,7 +88,7 @@ test('損壞的列與週期不阻塞其他資料，沒有週期名稱時用實�
   ] }), now)
   assert.deepEqual(rows, [{ name: 'Codex', status: '', windows: [
     { label: '5h', remaining: 25, low: false, reset: '' },
-    { label: '月', remaining: 100, low: false, reset: '' },
+    { label: 'monthly', remaining: 100, low: false, reset: '' },
   ] }])
 })
 

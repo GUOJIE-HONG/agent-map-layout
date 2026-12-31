@@ -111,7 +111,7 @@ test('共用終端機的同名子代理可分別暫停及查看詳情，解除�
   ], at)
   update(0, 'working', 'working')
   const one = update(100)
-  assert.equal(one.action, '查看詳情')
+  assert.equal(one.action, 'viewDetails')
   assert.match(one.name, /Explore #1/)
   alerts.hold(one, { hover: true }, 1000)
   alerts.hold(one, { hover: false, focus: true }, 6000)
@@ -132,7 +132,7 @@ test('沒有獨立 pane 的子代理可開啟 session，過期按鈕即使早於
   alerts.update(map('idle'), 0)
   const other = { ...agent, address: 'lab/t2', space: 'guide', parent: 'lab/t1', pane: null, status: 'blocked' }
   const notice = alerts.update(map('working', [other]), 1)
-  assert.equal(notice.action, '開啟 session')
+  assert.equal(notice.action, 'openSession')
   alerts.update(map('blocked', [other]), 2)
   assert.equal(alerts.act(notice, 'open', 5001), undefined)
   assert.equal(alerts.current.node.address, 't7')

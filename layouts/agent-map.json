@@ -16,7 +16,11 @@
   "titlebar": "none",
   "toast": "agent-map",
   "options": {
-    "reduce_motion": { "kind": "switch", "label": "降低動態效果", "default": false }
+    "language": {
+      "kind": "choice", "label": "語言 / Language", "default": "en",
+      "choices": [{ "value": "en", "label": "English" }, { "value": "zh-TW", "label": "繁體中文" }]
+    },
+    "reduce_motion": { "kind": "switch", "label": "降低動態效果 / Reduce motion", "default": false }
   },
   "traffic_lights": [16, 31],
   "children": [

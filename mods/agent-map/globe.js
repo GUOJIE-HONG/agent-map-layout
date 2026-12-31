@@ -7,6 +7,7 @@ import { surface } from './surface.js'
 import { labels } from './labels.js'
 import { position } from './chrome.js'
 import { sameSession } from './session.js'
+import { t } from './text.js'
 
 const asset = (file, x, y, w, h = w) => image('mods/agent-map/' + file)
   .absolute().left(x - w / 2).top(y - h / 2).w(w).h(h)
@@ -87,9 +88,9 @@ function globe({ space, x: centre, radius, distance, trails }, slots, controls, 
     }
     if (!points.length) {
       details.child(div().absolute().left(0).top(y - 25).w(width).text_center().text_size(18).font_bold()
-        .child('這個工作區沒有可用的 agent'))
+        .child(t('noAgents')))
         .child(div().absolute().left(0).top(y + 8).w(width).text_center().text_size(14).text_color(colors.muted)
-          .child('從下方新增 Agent，或開啟 Terminal'))
+          .child(t('noAgentsHint')))
     }
     content.child(details)
   }
@@ -106,7 +107,7 @@ export function scene(root, controls, slots, press, rain) {
   controls.animating = false
   if (!current) {
     return root.flex().items_center().justify_center()
-      .child('目前沒有工作區，點頂列的「＋」選擇專案資料夾')
+      .child(div().min_w(0).px(16).text_center().child(t('noSpaces')))
   }
   const pages = controls.globes()
   controls.animating = !controls.reduced && !controls.session && pages.some(page =>

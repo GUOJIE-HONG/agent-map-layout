@@ -2,6 +2,7 @@ import { div } from 'gpui-kit'
 import { closeOverlay, exec, knownAgents, pickFolder, run, spaces, theme } from 'herdr'
 import { openSession, route, snapshot } from './navigation.js'
 import { toolKey, tools } from './tools.js'
+import { t } from './text.js'
 
 function button(id, label, click) {
   const colors = theme()
@@ -21,9 +22,9 @@ export class WorkspaceDialog {
   choose(cx) {
     cx.spawn(async cx => {
       try {
-        this.folder = await pickFolder({ prompt: '選擇專案資料夾' }) || this.folder
+        this.folder = await pickFolder({ prompt: t('chooseFolder') }) || this.folder
       } catch {
-        this.error = '無法開啟資料夾選擇器，請再試一次。'
+        this.error = ['folderFailed']
       }
       cx.notify()
     })
@@ -38,26 +39,26 @@ export class WorkspaceDialog {
       try {
         const existing = this.mode !== 'new'
         const area = existing && spaces().find(s => s.id === this.space && s.active)
-        if (existing && !area) return this.fail(cx, '工作區已變更，請回圖譜重新選取。')
+        if (existing && !area) return this.fail(cx, 'spaceChanged')
         const args = existing ? { space: area.id, focus: false } : { folder: this.folder, machine: '', focus: false }
         if (tool !== 'terminal') {
           const programs = await knownAgents({ on: area?.machine ?? null })
           const program = programs.find(p => p.key === tool && p.installed)
-          if (!program) return this.fail(cx, 'Herdr 找不到已安裝的 ' + tools[tool] + '。')
+          if (!program) return this.fail(cx, 'toolMissing', tools[tool])
           args.argv = program.run
         }
         if (this.closed || !route || route.session) return
         if (existing && !spaces().some(s => s.id === area.id && s.active)) {
-          return this.fail(cx, '工作區已變更，請回圖譜重新選取。')
+          return this.fail(cx, 'spaceChanged')
         }
         // The in-process run() returns null. Only the App command returns the
         // created IDs, even when another launch finishes at the same time.
         const result = await exec('herdr-app', ['do', existing ? 'tab.new' : 'space.new', JSON.stringify(args)])
-        if (result.code !== 0) return this.fail(cx, '無法啟動終端機，請確認專案資料夾仍可使用。')
+        if (result.code !== 0) return this.fail(cx, 'launchFailed')
         const created = JSON.parse(result.stdout)
         if (![created.space, created.tab, created.terminal].every(id => typeof id === 'string' && id) ||
           (existing && created.space !== area.id)) {
-          return this.fail(cx, '無法確認新終端機，請回圖譜重新選取。')
+          return this.fail(cx, 'launchUnknown')
         }
         this.pending = { tool, created }
         this.enter(cx)
@@ -65,12 +66,12 @@ export class WorkspaceDialog {
           this.timeout = cx.timer.after(10000, cx => {
             if (!this.pending || this.closed) return
             this.pending = null
-            this.fail(cx, '已建立終端機，尚未確認所選工具。請回圖譜重新選取。')
+            this.fail(cx, 'launchTimeout')
           })
           cx.notify()
         }
       } catch {
-        this.fail(cx, '無法確認啟動結果，請檢查 herdr-app 指令及圖譜。')
+        this.fail(cx, 'launchError')
       }
     })
   }
@@ -82,23 +83,22 @@ export class WorkspaceDialog {
     try {
       run('space.close', { id: this.space, confirmed: true })
     } catch {
-      return this.fail(cx, '無法關閉工作區，請確認所在機器仍在線上。')
+      return this.fail(cx, 'closeFailed')
     }
     closeOverlay(this.overlay)
   }
 
   renderClose(root, colors) {
     const space = snapshot().map.find(s => s.id === this.space)
-    if (!space) return root.child('工作區已不存在。')
+    if (!space) return root.child(t('spaceGone'))
     const working = space.nodes.filter(n => n.status === 'working').length
-    const agents = space.nodes.length + ' 個 agent' + (working ? '（' + working + ' 個執行中）' : '')
     return root.child(div().truncate().tooltip(space.name).child(space.name))
       .child(div().text_color(colors.muted)
-        .child('會結束 ' + agents + '和 ' + space.shells.length + ' 個 Terminal，無法復原。'))
-      .child(button('close-space', '關閉工作區', cx => this.closeSpace(cx)).text_color(colors.blocked))
+        .child(t('closeWarning', space.nodes.length, working, space.shells.length)))
+      .child(button('close-space', t('closeSpace'), cx => this.closeSpace(cx)).text_color(colors.blocked))
   }
 
-  fail(cx, message) {
+  fail(cx, ...message) {
     this.busy = false
     this.error = message
     cx.notify()
@@ -127,15 +127,15 @@ export class WorkspaceDialog {
     if (this.pending) this.enter(cx)
     const colors = theme()
     const root = div().flex().flex_col().gap(9).p(18).bg(colors.popover).text_color(colors.foreground)
-    const titles = { new: '新增工作區', agent: '新增 Agent', terminals: 'Terminal', close: '關閉工作區' }
-    root.child(div().font_bold().text_size(18).child(titles[this.mode]))
+    const titles = { new: 'newSpace', agent: 'newAgent', terminals: 'terminals', close: 'closeSpace' }
+    root.child(div().font_bold().text_size(18).child(t(titles[this.mode])))
     if (this.mode === 'close') this.renderClose(root, colors)
-    if (this.mode === 'new' && !this.busy) root.child(button('folder', '選擇專案資料夾', cx => this.choose(cx)))
+    if (this.mode === 'new' && !this.busy) root.child(button('folder', t('chooseFolder'), cx => this.choose(cx)))
     if (this.folder) root.child(div().truncate().text_ellipsis_middle().tooltip(this.folder).text_color(colors.muted).child(this.folder))
-    if (this.busy) return root.child('正在啟動…')
+    if (this.busy) return root.child(t('starting'))
     if (this.mode === 'terminals') {
       const space = snapshot().map.find(s => s.id === this.space && s.active)
-      root.child(button('add-terminal', '＋ 新增 Terminal', cx => this.launch('terminal', cx)))
+      root.child(button('add-terminal', t('newTerminal'), cx => this.launch('terminal', cx)))
       const list = div().id('terminals').flex().flex_col().gap(6)
       if (space?.shells.length > 4) list.h(162).overflow_y_scrollbar().mode('always')
       for (const shell of space?.shells ?? []) {
@@ -152,7 +152,7 @@ export class WorkspaceDialog {
         root.child(button(key, label, cx => this.launch(key, cx)))
       }
     }
-    if (this.error) root.child(div().text_color(colors.blocked).child(this.error))
-    return root.child(button('cancel', '取消', () => closeOverlay(this.overlay)))
+    if (this.error) root.child(div().text_color(colors.blocked).child(t(...this.error)))
+    return root.child(button('cancel', t('cancel'), () => closeOverlay(this.overlay)))
   }
 }

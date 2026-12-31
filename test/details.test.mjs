@@ -49,7 +49,7 @@ test('詳情隨狀態及耗時更新，僅列工具提供的任務名稱及該�
   read(6200)
   const { name, tool, role, status, elapsed, lastActivity } = route.details
   assert.deepEqual({ name, tool, role, status, elapsed, lastActivity }, {
-    name: '檢查登入流程', tool: 'Claude Code', role: 'Explore', status: '需要處理', elapsed: 5200, lastActivity: '讀檔',
+    name: '檢查登入流程', tool: 'Claude Code', role: 'Explore', status: 'blocked', elapsed: 5200, lastActivity: 'read',
   })
   assert.doesNotMatch(JSON.stringify(route.details), /private/)
 })
@@ -61,10 +61,10 @@ test('閱讀中的子代理結束回應仍等三秒，退場後保留最後資�
   emit(1800, { hook_event_name: 'PreToolUse', tool_name: 'Grep' })
   emit(2000, { hook_event_name: 'SubagentStop' })
   read(4999)
-  assert.equal(route.details.status, '回應結束')
+  assert.equal(route.details.status, 'stopped')
   read(5000)
-  assert.equal(route.details.status, '已結束')
-  assert.equal(route.details.lastActivity, '搜尋')
+  assert.equal(route.details.status, 'ended')
+  assert.equal(route.details.lastActivity, 'search')
   assert.equal(route.details.ownerAddress, 't1')
   assert.equal(route.details.owner, undefined)
   assert.equal(route.details.elapsed, 1000)
@@ -95,7 +95,7 @@ test('失聯時保留已讀詳情但不宣稱工作結束，不可開主代理�
   const { details } = route.open(child(before), before)
   const offline = read(1200, [host, other], 'unavailable')
   assert.match(route.open(details.owner, offline).warning, /連線/)
-  assert.equal(route.details.status, '無法確認狀態')
+  assert.equal(route.details.status, 'lost')
   assert.equal(route.details.owner, undefined)
   const after = read(1300)
   assert.ok(route.open(child(before), after).warning)
@@ -116,9 +116,9 @@ test('明確移除時凍結最後一筆活動與耗時，歸屬不明的子代�
   emit(1800, { hook_event_name: 'PostToolUse', tool_name: 'close_agent', agent_id: undefined,
     session_id: undefined, tool_input: { target: 'b' }, tool_response: { previous_status: 'running' } })
   read(2000)
-  assert.equal(route.details.status, '已結束')
+  assert.equal(route.details.status, 'ended')
   assert.equal(route.details.elapsed, 600)
-  assert.equal(route.details.lastActivity, '執行指令')
+  assert.equal(route.details.lastActivity, 'execute')
 })
 
 test('同一角色有多個子代理時，前一位退場不會讓排隊通知與詳情的編號互相對不上', () => {
@@ -174,7 +174,7 @@ test('同一子代理補齊歸屬後保持原讀取中的詳情和選取，另�
   emit(1150, { hook_event_name: 'PostToolUse', tool_name: 'spawn_agent', agent_id: undefined,
     tool_response: { agent_id: 'b' } })
   const live = read(1200)
-  assert.equal(route.details.status, '執行中')
+  assert.equal(route.details.status, 'working')
   assert.equal(route.details.owner.address, 't1')
   assert.equal(route.open(original, live).details.name, 'Explore #2')
   emit(1300, { hook_event_name: 'SessionStart', session_id: 'new', agent_id: undefined })

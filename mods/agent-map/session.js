@@ -1,4 +1,5 @@
 import { nodeKey, terminalLabel, numberChildren, numberedRole } from './graph.js'
+import { t } from './text.js'
 
 function connected(address, machines) {
   const machine = address.includes('/') ? address.split('/')[0] : null
@@ -25,11 +26,11 @@ function resolve(target, { map, terminals, machines }, route) {
   const space = map.find(s => s.id === target.space)
   const node = space?.nodes.find(n => sameSession(n, target))
   const address = target.address ?? node?.host
-  if (!address) return { space, warning: '找不到原來的子代理，請重新選取。' }
+  if (!address) return { space, warning: t('lostSubagent') }
   const terminal = terminals.find(t => t.address === address)
   let warning
-  if (!connected(address, machines)) warning = '目前無法連線至這個 session。'
-  else if (terminal?.state !== 'live') warning = '這個 session 已結束。'
+  if (!connected(address, machines)) warning = t('offline')
+  else if (terminal?.state !== 'live') warning = t('sessionEnded')
   else if (target.kind === 'terminal') {
     // An open Terminal follows the same shell through foreground program changes.
     // A stale list item must still point to an ordinary shell when clicked.
@@ -38,25 +39,24 @@ function resolve(target, { map, terminals, machines }, route) {
       (terminal.created_ms ?? null) === target.created && (target === route.session || terminal.program?.shell)) {
       return { space, node: target }
     }
-    warning = '找不到原來的終端機，請重新選取。'
+    warning = t('lostTerminal')
   } else if (!node || node.pidMissing || terminal.program?.shell ||
-    (target.session && target.session !== node.session && target !== route.session)) warning = '找不到原來的 agent，請重新選取。'
+    (target.session && target.session !== node.session && target !== route.session)) warning = t('lostAgent')
   return { space, node, warning }
 }
-
-const activities = { read: '讀檔', write: '修改檔案', search: '搜尋', execute: '執行指令' }
-const statuses = { working: '執行中', blocked: '需要處理', idle: '閒置' }
 
 function describe(node, space, now = Date.now()) {
   const owner = node.owner && space.nodes.find(n => n.address === node.owner)
   const duplicate = node.task && space.nodes.some(n => n !== node && n.name === node.name)
   return {
     target: selection(node), name: node.name, tool: node.app,
+    // Without a task or role the name is only a number, translated when drawn.
+    number: node.task || node.role ? undefined : node.number,
     role: duplicate && node.role ? numberedRole(node) : node.role,
     ownerAddress: owner?.address, owner: owner ? selection(owner) : undefined,
-    status: node.stoppedAt != null ? '回應結束' : statuses[node.status],
+    status: node.stoppedAt != null ? 'stopped' : node.status,
     elapsed: Number.isFinite(node.started) ? Math.max(0, (node.stoppedAt ?? node.removedAt ?? now) - node.started) : undefined,
-    lastActivity: activities[node.lastActivity],
+    lastActivity: node.lastActivity,
   }
 }
 
@@ -110,7 +110,7 @@ export class SessionRoute {
           tracking === 'error' || tracking === 'disabled'
         const last = space?.departing?.find(n => sameAgent(n, this.details.target))
         const fields = last ? describe(last, space, live.now) : this.details
-        this.details = { ...fields, status: lost ? '無法確認狀態' : '已結束', ended: true, owner: undefined }
+        this.details = { ...fields, status: lost ? 'lost' : 'ended', ended: true, owner: undefined }
       }
     }
     return live
@@ -126,7 +126,7 @@ export class SessionRoute {
     // A focused layout terminal has no model pane. While a menu or
     // notification has focus, Herdr may report the underlying pane instead.
     if (focus?.pane === null && focus.terminal && focus.terminal !== this.session.address) {
-      return this.back(snapshot, '無法確認 session 焦點，已返回圖譜。')
+      return this.back(snapshot, t('lostFocus'))
     }
     return result
   }

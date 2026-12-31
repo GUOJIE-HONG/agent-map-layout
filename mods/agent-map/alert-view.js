@@ -3,6 +3,7 @@ import { Popup } from 'gpui-base'
 import { checking, run, theme } from 'herdr'
 import { Alerts, noticeFrame } from './alerts.js'
 import { openSession, route } from './navigation.js'
+import { t } from './text.js'
 
 // The two bars share one queue. Only the visible bar mounts a Popup, which
 // can paint beyond its bounds without opening a keyboard-owning dialog.
@@ -65,8 +66,9 @@ export class AlertBar {
         cx.stop_propagation()
         activate(key === 'escape' ? 'dismiss' : action, cx)
       })
-    const title = notice.space + ' · 需要處理'
-    const { name, action } = notice
+    const title = notice.space + ' · ' + t('status.blocked')
+    const { name } = notice
+    const action = t(notice.action)
     const { compact, right, y, w, h } = noticeFrame(width)
     const card = div().id('notice').flex().items_center().w(w).h(h)
       .bg(colors.popover).text_color(colors.foreground).border(1).border_color(colors.input)
@@ -78,10 +80,10 @@ export class AlertBar {
         .child(div().flex_1().min_w(0).flex().flex_col().gap(2)
           .child(div().flex().items_center().text_size(compact ? 12 : 13).text_color(colors.muted)
             .child(div().min_w(0).truncate().tooltip(notice.space).child(notice.space))
-            .child(div().flex_none().child(' · 需要處理')))
+            .child(div().flex_none().child(' · ' + t('status.blocked'))))
           .child(div().truncate().tooltip(name).text_size(compact ? 14 : 16).font_bold().child(name)))
         .child(div().flex_none().text_size(compact ? 12 : 13).text_color(colors.accent).child(action + ' ↗')))
-      .child(control('dismiss', '關閉通知').flex_none().size(32).mr(6).rounded(16)
+      .child(control('dismiss', t('closeNotice')).flex_none().size(32).mr(6).rounded(16)
         .flex().items_center().justify_center().text_size(19).text_color(colors.muted).child('×'))
     return root.child(div().absolute().right(right).bottom(0).size(1)
       .child(Popup.new('agent-alert', div().size(1)).anchor('top_right')

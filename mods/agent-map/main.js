@@ -11,6 +11,7 @@ import { activityDuration } from './tracking.js'
 import { MapInput } from './gestures.js'
 import { WorkspaceDialog } from './workspace.js'
 import { detailsPanel } from './details.js'
+import { setLanguage } from './text.js'
 
 export default class AgentMap extends View {
   init(_props, cx) {
@@ -218,6 +219,7 @@ export default class AgentMap extends View {
   }
 
   render(cx) {
+    setLanguage(layoutOptions().language)
     if (this.workspace) return this.workspace.render(cx)
     if (this.toast) return agentToast(this.toast) ? div() : toast(this.toast, this)
     this.framePending = false

@@ -49,14 +49,17 @@ export class Alerts {
         // Herdr can retain the first timestamp even after an observed transition.
         if (Number.isFinite(node.since) && node.since < this.started && !this.resolved?.has(key)) continue
         if (this.blocked && !this.blocked.has(key) && (node.address || this.trackingLoaded)) {
-          const action = node.address ? '開啟 session' : '查看詳情'
-          let name = node.task && !node.address
-            ? numberedRole(node) + ' · ' + node.task
-            : node.name
-          if (node.address && space.nodes.some(n => n !== node && n.name === node.name)) {
-            name = node.address + ' · ' + name
-          }
-          this.queue.push({ key, space: space.name, node, name, action, id: ++this.serial })
+          const action = node.address ? 'openSession' : 'viewDetails'
+          const duplicate = node.address && space.nodes.some(n => n !== node && n.name === node.name)
+          const name = duplicate ? node.address + ' · ' + node.name : node.name
+          this.queue.push({
+            key, space: space.name, node, action, id: ++this.serial,
+            // A numbered role can change language while the notice waits.
+            get name() {
+              if (node.address) return name
+              return numberedRole(node) + (node.task ? ' · ' + node.task : '')
+            },
+          })
         }
       }
     }

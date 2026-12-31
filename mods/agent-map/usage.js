@@ -1,3 +1,5 @@
+import { t } from './text.js'
+
 function localTime(ms) {
   if (!Number.isFinite(ms) || ms <= 0 || ms > 8.64e15) return ''
   const time = new Date(ms)
@@ -6,10 +8,8 @@ function localTime(ms) {
 }
 
 function periodLabel({ label, minutes }) {
-  if (label === 'weekly') return '週'
-  if (label === 'monthly') return '月'
   if (typeof label === 'string' && label.trim()) return label.trim()
-  if (!Number.isInteger(minutes) || minutes <= 0) return '週期'
+  if (!Number.isInteger(minutes) || minutes <= 0) return 'period'
   return minutes % 60 ? minutes + 'm' : minutes / 60 + 'h'
 }
 
@@ -20,7 +20,7 @@ function period(window) {
 }
 
 export function expiredUsage(previous) {
-  return previous.map(row => row.windows.length ? { ...row, status: '已過期' } : row)
+  return previous.map(row => row.windows.length ? { ...row, status: 'expired' } : row)
 }
 
 export function usageBatch(text, now, previous = []) {
@@ -48,25 +48,30 @@ export function usageBatch(text, now, previous = []) {
     const { checked } = account
     const stale = account.stale || !Number.isFinite(checked) || checked > now || now - checked > 10 * 60000
       || windows.some((w, i) => w.reset && periods[i].resets <= now)
-    const status = account.login_needed ? '需登入' : !windows.length ? '無資料' : stale ? '已過期' : ''
+    const status = account.login_needed ? 'login' : !windows.length ? 'empty' : stale ? 'expired' : ''
     rows.push({ name: display, status, windows })
   }
   return { rows, at: Number.isFinite(at) && at <= now ? at : 0 }
 }
 
 export function usagePercent(remaining) {
-  if (remaining === null) return '無資料'
+  if (remaining === null) return t('noValue')
   if (remaining > 0 && remaining < 1) return '<1%'
   const rounded = Number(remaining.toFixed(1))
   return remaining < 20 && rounded === 20 ? '<20%' : rounded + '%'
 }
 
+// Other labels, such as 5h, come from the provider as they are.
+export function usagePeriod(label) {
+  return label === 'weekly' || label === 'monthly' || label === 'period' ? t(label) : label
+}
+
 export function usageDetails({ name, status, windows }) {
-  const note = status === '已過期' ? '上次讀值已過期' : status
+  const note = status === 'expired' ? t('expiredNote') : status && t('usage.' + status)
   const lines = [note ? name + ' · ' + note : name]
   for (const { label, remaining, reset } of windows) {
-    const amount = (remaining === null ? '' : '剩餘 ') + usagePercent(remaining)
-    lines.push(label + ' ' + amount + (reset ? ' · ' + reset + ' 重置' : ''))
+    const amount = remaining === null ? t('noValue') : t('remaining', usagePercent(remaining))
+    lines.push(usagePeriod(label) + ' ' + amount + (reset ? ' · ' + t('resets', reset) : ''))
   }
   return lines.join('\n')
 }

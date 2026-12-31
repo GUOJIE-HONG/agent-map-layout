@@ -1,17 +1,15 @@
 import { div, image } from 'gpui-kit'
 import { isCore, nodeKey, numberedRole } from './graph.js'
 import { noticeFrame } from './alerts.js'
+import { t } from './text.js'
 
-const statuses = { working: '執行中', blocked: '需要處理', done: '已完成', idle: '閒置', unknown: '尚無狀態' }
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(v, hi))
 
 function statusText({ status, since, stoppedAt }) {
-  if (stoppedAt != null) return '回應結束'
-  if (status !== 'blocked' || !Number.isFinite(since) || since <= 0) return statuses[status]
-  const minutes = Math.floor((Date.now() - since) / 60000)
-  if (minutes < 0) return statuses.blocked
-  const duration = minutes >= 60 ? Math.floor(minutes / 60) + ' 小時' : minutes < 1 ? '未滿 1 分鐘' : minutes + ' 分鐘'
-  return statuses.blocked + ' · ' + duration
+  if (stoppedAt != null) return t('status.stopped')
+  if (status !== 'blocked' || !Number.isFinite(since) || since <= 0) return t('status.' + status)
+  const waited = Date.now() - since
+  return t('status.blocked') + (waited < 0 ? '' : ' · ' + t('waited', waited))
 }
 
 // GPUI reports layout after drawing. Estimate each line's width before placing it,
@@ -85,9 +83,9 @@ export function labels(points, frame, projected, colors) {
     const anchor = anchors.get(node)
     const box = { ...slot, x: slot.x + (anchor.x - point.x), y: slot.y + (anchor.y - point.y) }
     anchor.label = box
-    const relation = node.relation === 'ownership' ? '歸屬線' : node.parent ? '委派線' : null
-    const description = [node.name, root ? '主代理' : '子代理', node.app, node.role, node.address, relation, state]
-      .filter(Boolean).join('，')
+    const relation = node.relation === 'ownership' ? t('ownershipLine') : node.parent ? t('delegationLine') : null
+    const description = [node.name, t(root ? 'mainAgent' : 'subagent'), node.app, node.role, node.address, relation, state]
+      .filter(Boolean).join(t('separator'))
     const color = root || urgent ? colors.accent : node.status === 'done' ? '#B0E7EE' : '#ADD3B8'
     const label = div().id('label-' + nodeKey(node)).absolute().left(box.x).top(box.y).w(w).h(h)
       .text_color(colors.foreground)

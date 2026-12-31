@@ -1,5 +1,6 @@
 import { toolKey, tools } from './tools.js'
 import { fadeDuration, fadeStart } from './tracking.js'
+import { t } from './text.js'
 
 // Unlisted helpers report completion to their parent, just as in Herdr's Agents panel.
 const helperStates = new Map([
@@ -129,7 +130,7 @@ export function buildMap({ spaces, agents, terminals, tracking, now = Date.now()
   return map
 }
 
-export const numberedRole = node => (node.role || '子代理') + ' #' + node.number
+export const numberedRole = node => (node.role || t('subagent')) + ' #' + node.number
 
 // The initial graph and later route snapshots use one numbering rule.
 // Reserve surviving numbers before assigning new ones to avoid renumbering

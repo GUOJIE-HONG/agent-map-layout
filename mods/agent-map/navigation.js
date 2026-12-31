@@ -5,6 +5,7 @@ import { tracking as readActivity } from './tracking-feed.js'
 import { buildMap } from './graph.js'
 import { SessionRoute } from './session.js'
 import { UsageFeed } from './usage-feed.js'
+import { t } from './text.js'
 
 // Herdr shares this module across views. Only the permanent bar owns the
 // live route and feed. A timestamp alone survives a layout switch so an
@@ -145,6 +146,6 @@ export function closeBar(owner, overlay) {
   } else if (route.overlay === overlay && route.session) {
     // Herdr can close a terminal overlay before publishing its final status.
     route.overlay = null
-    showMap(route.back(snapshot(), '這個 session 已結束或連線中斷。'))
+    showMap(route.back(snapshot(), t('sessionClosed')))
   }
 }
