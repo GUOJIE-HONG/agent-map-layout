@@ -18,6 +18,7 @@ export class Alerts {
   constructor() {
     this.queue = []
     this.waits = new Map()
+    this.running = new Set()
     this.serial = 0
   }
 
@@ -25,20 +26,31 @@ export class Alerts {
     return this.queue[0]
   }
 
-  update(map, now, trackingLoaded = true) {
+  // In a session only its own terminal is in view. On the map, every agent
+  // in the current workspace is.
+  update(map, now, trackingLoaded = true, session) {
     this.started ??= now
     const blocked = new Set()
     const resolved = new Set()
+    const seen = new Set()
     for (const space of map) {
-      for (const node of space.departing ?? []) this.waits.delete(identity(node))
+      for (const node of space.departing ?? []) {
+        this.waits.delete(identity(node))
+        this.running.delete(identity(node))
+      }
       for (const node of space.nodes) {
         const key = identity(node)
         if (node.status === 'unknown' || node.pidMissing) continue
+        if (node.status !== 'done') seen.add(key)
         if (node.status !== 'blocked') {
           this.waits.delete(key)
           resolved.add(key)
+          if (node.status === 'working') this.running.add(key)
+          else if (this.running.delete(key) && node.status === 'done' && node.address && !node.parent &&
+            (session ? node.address !== session : !space.active)) this.push('done', key, space, node)
           continue
         }
+        this.running.add(key)
         blocked.add(key)
         // Absence is not a resolution. Remember the event through a read
         // error, but allow a new wait that began while tracking was offline.
@@ -49,25 +61,33 @@ export class Alerts {
         // Herdr can retain the first timestamp even after an observed transition.
         if (Number.isFinite(node.since) && node.since < this.started && !this.resolved?.has(key)) continue
         if (this.blocked && !this.blocked.has(key) && (node.address || this.trackingLoaded)) {
-          const action = node.address ? 'openSession' : 'viewDetails'
-          const duplicate = node.address && space.nodes.some(n => n !== node && n.name === node.name)
-          const name = duplicate ? node.address + ' · ' + node.name : node.name
-          this.queue.push({
-            key, space: space.name, node, action, id: ++this.serial,
-            // A numbered role can change language while the notice waits.
-            get name() {
-              if (node.address) return name
-              return numberedRole(node) + (node.task ? ' · ' + node.task : '')
-            },
-          })
+          this.push('blocked', key, space, node)
         }
       }
     }
     this.blocked = blocked
     this.resolved = resolved
     this.trackingLoaded = trackingLoaded
-    this.queue = this.queue.filter(({ key }) => !resolved.has(key))
+    this.queue = this.queue.filter(({ kind, key }) => !(kind === 'done' ? seen : resolved).has(key))
     return this.tick(now)
+  }
+
+  push(kind, key, space, node) {
+    const duplicate = node.address && space.nodes.some(n => n !== node && n.name === node.name)
+    const name = duplicate ? node.address + ' · ' + node.name : node.name
+    const notice = {
+      kind, key, space: space.name, node, id: ++this.serial,
+      action: node.address ? 'openSession' : 'viewDetails',
+      // A numbered role can change language while the notice waits.
+      get name() {
+        if (node.address) return name
+        return numberedRole(node) + (node.task ? ' · ' + node.task : '')
+      },
+    }
+    // Someone waiting for a reply goes ahead of finished work, but never
+    // replaces the notice already on screen.
+    const later = kind === 'blocked' ? this.queue.findIndex((n, i) => i && n.kind === 'done') : -1
+    this.queue.splice(later < 0 ? this.queue.length : later, 0, notice)
   }
 
   tick(now) {

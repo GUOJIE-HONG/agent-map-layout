@@ -33,7 +33,7 @@ export class AlertBar {
   }
 
   render(root, { map, tracking }, width, cx) {
-    const notice = this.alerts.update(map, Date.now(), tracking.loaded)
+    const notice = this.alerts.update(map, Date.now(), tracking.loaded, route?.session?.address)
     if (this.notice && this.notice !== notice) {
       if (!notice && this.focused()) this.restoreFocus(cx)
       this.stop()
@@ -66,8 +66,9 @@ export class AlertBar {
         cx.stop_propagation()
         activate(key === 'escape' ? 'dismiss' : action, cx)
       })
-    const title = notice.space + ' · ' + t('status.blocked')
-    const { name } = notice
+    const { name, kind } = notice
+    const status = t('status.' + kind)
+    const title = notice.space + ' · ' + status
     const action = t(notice.action)
     const { compact, right, y, w, h } = noticeFrame(width)
     const card = div().id('notice').flex().items_center().w(w).h(h)
@@ -76,11 +77,11 @@ export class AlertBar {
       .on_hover((hover, cx) => this.alerts.hold(notice, { hover }, Date.now()))
       .child(control('open', title + ' · ' + name + ' · ' + action)
         .flex_1().min_w(0).h_full().flex().items_center().gap(compact ? 6 : 9).px(compact ? 8 : 12)
-        .when(!compact, el => el.child(image('mods/agent-map/blocked.svg').size(33).flex_none()))
+        .when(!compact, el => el.child(image('mods/agent-map/' + kind + '.svg').size(33).flex_none()))
         .child(div().flex_1().min_w(0).flex().flex_col().gap(2)
           .child(div().flex().items_center().text_size(compact ? 12 : 13).text_color(colors.muted)
             .child(div().min_w(0).truncate().tooltip(notice.space).child(notice.space))
-            .child(div().flex_none().child(' · ' + t('status.blocked'))))
+            .child(div().flex_none().child(' · ' + status)))
           .child(div().truncate().tooltip(name).text_size(compact ? 14 : 16).font_bold().child(name)))
         .child(div().flex_none().text_size(compact ? 12 : 13).text_color(colors.accent).child(action + ' ↗')))
       .child(control('dismiss', t('closeNotice')).flex_none().size(32).mr(6).rounded(16)

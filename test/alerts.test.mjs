@@ -208,3 +208,46 @@ test('同程序已確認的新工作階段各自提醒，追蹤中斷恢復後�
   alerts.update(map('idle'), 1600)
   assert.equal(alerts.update(map('idle', [{ ...pending, since: 1650 }]), 1700)?.node.key, 'a')
 })
+
+const elsewhere = (status, fields) => ({ ...agent, address: 't8', space: 'guide', status, ...fields })
+
+test('其他工作區的代理完成時提示一次，看過或重新開始後收起，再次完成才再提示', () => {
+  const alerts = new Alerts()
+  alerts.update(map('idle', [elsewhere('working')]), 0)
+  const notice = alerts.update(map('idle', [elsewhere('done')]), 1)
+  assert.deepEqual([notice.kind, notice.space, notice.action], ['done', 'Handbook', 'openSession'])
+  assert.equal(alerts.update(map('idle', [elsewhere('done')]), 5000), notice)
+  assert.equal(alerts.update(map('idle', [elsewhere('done')]), 5001), undefined)
+  alerts.update(map('idle', [elsewhere('working')]), 6000)
+  const again = alerts.update(map('idle', [elsewhere('done')]), 6001)
+  assert.equal(again.kind, 'done')
+  assert.equal(alerts.update(map('idle', [elsewhere('idle')]), 6002), undefined)
+})
+
+test('開啟圖譜前就已完成、看得到的完成及子代理完成都不提示', () => {
+  const alerts = new Alerts()
+  const child = status => elsewhere(status, { address: null, key: 'c', kind: 'internal', number: 1 })
+  const helper = status => elsewhere(status, { address: 't9', parent: 't8' })
+  assert.equal(alerts.update(map('working', [elsewhere('done'), child('working'), helper('working')]), 0), undefined)
+  assert.equal(alerts.update(map('done', [elsewhere('done'), child('idle'), helper('done')]), 1), undefined)
+})
+
+test('在滿版 session 裡，除了正在看的代理，同一工作區的其他代理完成也會提示', () => {
+  const alerts = new Alerts()
+  const update = (at, one, two) => alerts.update([
+    { id: 'demo', name: 'Atlas', active: true, nodes: [{ ...agent, status: one }, elsewhere(two, { space: 'demo' })] },
+  ], at, true, 't7')
+  update(0, 'working', 'working')
+  assert.equal(update(1, 'done', 'working'), undefined)
+  assert.equal(update(2, 'done', 'done').node.address, 't8')
+})
+
+test('需要處理排在等候中的完成通知之前，不打斷正在顯示的通知', () => {
+  const alerts = new Alerts()
+  const update = (at, ...states) => alerts.update(map('idle', states.map((s, i) => elsewhere(s, { address: 'g' + i }))), at)
+  update(0, 'working', 'working', 'working')
+  const first = update(1, 'done', 'done', 'working')
+  assert.equal(update(2, 'done', 'done', 'blocked'), first)
+  assert.deepEqual([first, update(5001, 'done', 'done', 'blocked')].map(n => n.node.address), ['g0', 'g2'])
+  assert.equal(update(10001, 'done', 'done', 'blocked').node.address, 'g1')
+})

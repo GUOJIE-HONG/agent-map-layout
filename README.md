@@ -56,7 +56,7 @@ Only accounts and periods reported by the source are shown. If an update fails, 
 
 ## Notifications
 
-While the graph is open, a notification appears in the top right for about five seconds whenever an agent in any workspace newly enters **Needs you**. Subagents that share a terminal each send their own. Multiple notifications appear one after another, and the countdown pauses while the pointer or keyboard focus is inside. Whether you click × or let it time out, the node keeps its status. A completed task only updates its node.
+While the graph is open, a notification appears in the top right for about five seconds whenever an agent in any workspace newly enters **Needs you**. Subagents that share a terminal each send their own. You also get a **Done** notification when an agent you can't currently see finishes its turn: on the graph, agents in other workspaces, and in a session, every agent except the one you're in. Subagents finishing don't notify. Multiple notifications appear one after another, and the countdown pauses while the pointer or keyboard focus is inside. Whether you click × or let it time out, the node keeps its status. **Needs you** goes ahead of any **Done** notifications still waiting.
 
 For an agent with its own terminal, click **Open session**. For an internal subagent in a shared terminal, click **View details**. Agent Map checks the original target again before opening it. If the target has quit, lost its connection or changed sessions, you stay where you are and see a message.
 
