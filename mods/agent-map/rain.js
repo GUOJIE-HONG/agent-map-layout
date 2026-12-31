@@ -40,8 +40,11 @@ export class Rain {
     else if (!this.phase || width !== this.width || height !== this.height) this.restart()
     this.width = width
     this.height = height
-    if (this.phase === 'mount') this.schedule(16, cx, () => { this.phase = 'start' })
-    else if (this.phase === 'start') {
+    if (this.phase === 'mount') {
+      // Dragging can paint faster than this delay. Rearming it on every paint
+      // would hold the rain still until the pointer slows down.
+      if (!this.timer) this.schedule(16, cx, () => { this.phase = 'start' })
+    } else if (this.phase === 'start') {
       this.phase = 'fall'
       this.schedule(CYCLE, cx, () => this.restart())
     }
