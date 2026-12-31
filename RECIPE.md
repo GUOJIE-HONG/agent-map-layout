@@ -1,6 +1,6 @@
 # Agent Map
 
-每個 Herdr 工作區都是一顆可以拖曳旋轉的綠色球體。主代理並排在球心，子代理沿著分支展開。看到驚嘆號時，點一下就能回到需要回覆的終端機，或查看共用終端機的子代理正在等什麼。 A live graph of your agents and subagents, drawn on a 3D sphere you can drag to rotate, one per Herdr workspace.
+A live graph of your agents and subagents, drawn on a green 3D sphere you can drag to rotate, one per Herdr workspace. Main agents sit at the center and subagents branch out from them. When a node shows an exclamation mark, click it to jump to the terminal that needs your reply, or to see what a subagent in a shared terminal is waiting for.
 
 ![Agent Map](preview.png)
 
