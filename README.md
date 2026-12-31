@@ -1,84 +1,88 @@
 # Agent Map
 
+**English** | [繁體中文](README.zh-TW.md)
+
 ![Agent Map](preview.png)
 
-Herdr 的原生球形工作區圖譜。從 layout 選單選取 **Agent Map** 即可開啟，選回原來的 layout 即可離開。每顆球代表一個工作區，球心並列主代理，子代理沿分支展開。滑鼠停在名稱上可查看完整標題、程式、狀態和已知的終端機地址。
+A spherical workspace graph built natively for Herdr. Pick **Agent Map** from the layout menu to open it, or pick your previous layout to leave. Each sphere is one workspace. Main agents sit side by side at its center, and subagents branch out from them. Hover over a name to see its full title, program, status and terminal address, if known.
 
-點左上角的圖示或「Agent Map」字樣，就能開啟沿用圖譜配色的 Herdr 原生設定。按 Esc 可關閉設定。
+Click the icon or the "Agent Map" title in the top left to open Herdr's own settings in the graph's colors. Press Esc to close them.
 
-## 建立工作區與接回 Terminal
+The interface is available in English (the default) and Traditional Chinese. Switch in Settings → Look with **語言 / Language**. The change applies right away.
 
-點頂列工作區切換鈕旁的「＋」，選擇本機專案資料夾，再點 **Codex**、**Claude Code** 或 **Terminal**。選好工具後才會建立工作區，並直接開啟滿版終端機。選擇前可隨時取消。
+## Create a workspace or return to a terminal
 
-球體下方的「＋ 新增 Agent」會在同一工作區另開主代理。「Terminal（數量）」列出這個工作區的普通終端機，可依地址接回原本的 shell，或按「＋ 新增 Terminal」另開一個。普通終端機不計入代理數量。從 shell 啟動 Codex 或 Claude Code 後，Herdr 辨識到的代理會出現在圖上。
+Click "＋" next to the workspace switcher in the top bar, choose a local project folder, then click **Codex**, **Claude Code** or **Terminal**. The workspace is created only after you pick a tool, and its terminal then opens full screen. You can cancel at any point before that.
 
-點一下球體，頂列的「＋」會變成「−」，按下即可關閉這個工作區。再點一次球體、點球外或換到其他工作區，就會變回「＋」。關閉前會先列出將結束的代理和普通終端機數量，確認後才關閉，無法復原。
+Below the sphere, **＋ Add agent** starts another main agent in the same workspace. **Terminals**, shown with a count, lists the workspace's plain terminals. Pick one by address to return to that shell, or click **＋ Add terminal** to open a new one. Plain terminals don't count as agents. If you start Codex or Claude Code from a shell, the agent appears on the graph once Herdr recognizes it.
 
-從 Terminal 清單進入，退出代理後會留在原本的 shell。從代理節點進入，代理退出就會回到圖譜。關閉終端機時，兩種入口都會回圖並保留視角與仍有效的選取。
+Click the sphere and the "＋" in the top bar becomes "−", which closes that workspace. Click the sphere again, click outside it or switch workspaces to get "＋" back. Before closing, Agent Map shows how many agents and plain terminals will end and asks you to confirm. Closing can't be undone.
 
-新增功能需要 Herdr App 能從 PATH 執行隨附的 `herdr-app` 指令。圖譜使用 Herdr 偵測到的工具啟動參數，並用 `herdr-app do` 回傳的工作區、tab 和終端機地址確認新目標。若工具未安裝，請先完成 CLI 安裝。若已建立但無法確認目標，請先回圖譜檢查，避免重複開啟。
+If you entered from the Terminal list, quitting the agent leaves you in the original shell. If you entered from an agent node, quitting the agent returns you to the graph. Closing the terminal returns you to the graph either way, with your view and any still-valid selection intact.
 
-## 追蹤內部子代理
+Creating workspaces, agents and terminals requires the `herdr-app` command that ships with Herdr App to be on your PATH. Agent Map starts each tool with the launch arguments Herdr detected, and identifies the new target by the workspace, tab and terminal address that `herdr-app do` returns. If a tool isn't installed, install its CLI first. If something was created but Agent Map couldn't confirm the target, check the graph before trying again so you don't open it twice.
 
-[啟用本機追蹤](docs/tracking.md)後，Codex CLI 和 Claude Code 在同一終端機中派出的子代理也能各自顯示。主代理派出五個可辨識的子代理時，頂列顯示六個代理。搜尋、讀檔和執行指令等工具活動不增加數量。
+## Track internal subagents
 
-實線表示已確認的直接委派。虛線表示已知所屬的主代理，直接委派者尚待確認。只能確認工作區時，子代理獨立顯示。任務名稱由工具提供，缺少名稱時以角色和編號區分，例如「Explore #3」。
+With [local tracking](docs/tracking.md) enabled, subagents that Codex CLI and Claude Code start inside a single terminal each get their own node. If a main agent starts five identifiable subagents, the top bar shows six agents. Tool activity such as searching, reading files or running commands doesn't add to the count.
 
-### 看懂活動軌跡
+A solid line is a confirmed direct delegation. A dashed line means the main agent is known but the direct delegator isn't confirmed yet. A subagent whose workspace is all that's known stands alone. Task names come from the tool. Without one, subagents are told apart by role and number, such as "Explore #3".
 
-讀檔時，光點向節點匯聚。修改時，光點往外擴散。搜尋會出現向外展開的光圈，執行指令則會短暫脈衝。只能確認工作區的活動顯示在球緣。委派確認後，光束沿委派線前往子代理。節點退場時，光點沿已知連線回流。
+### Read the activity trails
 
-活動密集時，同一代理的同類操作會共用一段光效。開啟「降低動態效果」會停住背景數位雨，並略過這些光效及換頁動畫，照常拖轉、點選節點並查看連線和工作狀態。
+When an agent reads a file, points of light converge on its node. When it edits, they spread outward. A search shows an expanding ring, and a command shows a brief pulse. Activity that can only be tied to a workspace appears at the edge of the sphere. Once a delegation is confirmed, a beam travels along the line to the subagent. When a node leaves, light flows back along its known connection.
 
-## 進入與返回 session
+During busy periods, repeated operations of the same kind by one agent share a single effect. Turning on **降低動態效果 / Reduce motion** stops the background digital rain and skips these effects and the page transitions. You can still rotate the sphere, click nodes and see connections and status.
 
-有獨立終端機的代理，點選節點或名稱即可接續原生終端機。左上角「返回圖譜」會回到它所屬的工作區，保留原本的角度與選取位置。可在 Settings → Look 開啟「降低動態效果」，略過進出轉場。
+## Enter and leave a session
 
-點選共用終端機的內部子代理，右側會展開詳情，圖譜保留原本的角度。面板列出已知的任務名稱、工具、角色、主代理地址、狀態、耗時及最近活動類型。耗時從首次觀察到該子代理開始計算。只能確認工作區的活動不會列入詳情。確認歸屬後，按「前往主代理」才會切到主代理的終端機。
+If an agent has its own terminal, click its node or name to continue in that native terminal. **Back to graph** in the top left returns to the agent's workspace with the same angle and selection. To skip the transition in and out, turn on **降低動態效果 / Reduce motion** in Settings → Look.
 
-閱讀中的子代理退場時，面板會保留最後資訊並標示「已結束」。按 × 關閉後，舊通知也不能重新開啟這份詳情。失聯時會顯示「無法確認狀態」，避免誤判工作已結束。
+Clicking an internal subagent that shares a terminal opens a details panel on the right, and the graph keeps its angle. The panel lists what is known of the task name, tool, role, main agent's address, status, elapsed time and latest activity type. Elapsed time starts when the subagent was first observed. Activity that can only be tied to a workspace isn't listed. Once ownership is confirmed, **Go to main agent** takes you to the main agent's terminal.
 
-Herdr 0.1.21 的 `{ "agent": "focused" }` 區塊在目標結束時會自動改選其他 agent。為了避免輸入送錯，Agent Map 會先核對連線、完整 terminal 地址和 agent 身分，再用 Herdr 內嵌的滿版 dialog 顯示固定地址的 terminal 區塊，並以 `agent.focus` 同步選取。沒有獨立 pane 的子任務也能直接接收輸入。目標失效時會提示並收回圖譜，不會另開 shell。
+If a subagent leaves while you are reading its details, the panel keeps the last known information and marks it **Ended**. After you close the panel with ×, old notifications can't reopen it. If the connection is lost, the panel shows **Status unknown**, so you don't mistake it for finished work.
 
-## 剩餘額度
+In Herdr 0.1.21, a `{ "agent": "focused" }` block switches to another agent when its target ends. To keep input from going to the wrong place, Agent Map first checks the connection, the full terminal address and the agent's identity. It then shows a terminal block pinned to that address in a full-screen Herdr dialog, and syncs the selection with `agent.focus`. Subtasks without their own pane can take input directly too. If the target is no longer valid, Agent Map tells you and returns to the graph. It never opens another shell instead.
 
-圖譜和 session 右上角共用 Codex、Claude 的帳號額度。將滑鼠停在帳號上，可查看完整名稱、各週期的餘額與本機時間的重置時刻。低於 20% 時會顯示琥珀色。超過三個帳號時，可在額度區上下捲動。
+## Remaining usage
 
-在 macOS 開啟 Agent Map 時，會先顯示本機快取。若 Herdr 設定目錄已有 `mods/dbz-status/usage.py`，圖譜或 session 可見時會透過 `/usr/bin/python3` 執行這支程式，使用已登入的服務查詢用量。沒有快取就立即查詢，之後每 5 分鐘更新一次。已有近期快取時會等滿 5 分鐘，進出 session 共用同一輪更新。切換到其他 layout 或隱藏視窗後，Agent Map 會暫停發出新查詢。
+The graph and sessions both show Codex and Claude account usage in the top right. Hover over an account to see its full name, the balance for each period and the reset times in local time. Balances below 20% turn amber. With more than three accounts, the usage area scrolls vertically.
 
-Agent Map 每分鐘檢查一次既有快取，macOS 位於 `~/Library/Caches/herdr-sessions/usage.json`，Windows 預設為 `~/AppData/Local/herdr-sessions/usage.json`。未安裝用量程式或使用其他平台時只讀快取。Agent Map 不變更登入設定，也不另外儲存用量。
+On macOS, Agent Map shows the local cache first. If your Herdr settings folder already contains `mods/dbz-status/usage.py`, Agent Map runs it with `/usr/bin/python3` while the graph or a session is visible, and the script queries usage through the services you are signed in to. With no cache it queries right away, then every 5 minutes. With a recent cache it waits out the 5 minutes first. The graph and sessions share the same schedule. Agent Map stops sending new queries while you use another layout or the window is hidden.
 
-只顯示來源提供的帳號和週期。更新失敗、上次成功讀取超過 10 分鐘或週期已過重置時間時，保留上次餘額並標示「已過期」。需重新登入時隱藏該帳號的舊值，沒有讀值時顯示「無資料」。
+Agent Map checks the existing cache once a minute. It is at `~/Library/Caches/herdr-sessions/usage.json` on macOS and `~/AppData/Local/herdr-sessions/usage.json` by default on Windows. On other platforms, or without the usage script, Agent Map only reads the cache. It doesn't change your sign-in settings or store usage anywhere else.
 
-## 短通知
+Only accounts and periods reported by the source are shown. If an update fails, the last successful read is more than 10 minutes old or a period has passed its reset time, the last balance stays and is marked **Stale**. If an account needs you to sign in again, its old value is hidden and it shows **Sign in**. An account with no readings shows **No data**, and a period without one shows **N/A**.
 
-開啟圖譜後，任何工作區的代理新進入「需要處理」時，右上角會顯示約五秒的通知。共用終端機的子代理各自提醒。多項提醒依序出現，游標停留或鍵盤焦點在通知內時會暫停倒數。按 × 或等待通知消失都會保留節點狀態。任務完成時只更新節點。
+## Notifications
 
-有獨立終端機的提醒可按「開啟 session」，共用終端機的內部子代理則可按「查看詳情」。開啟前會重新核對原目標。若已退出、失聯或偵測到工作階段更換，會留在原畫面並提示。
+While the graph is open, a notification appears in the top right for about five seconds whenever an agent in any workspace newly enters **Needs you**. Subagents that share a terminal each send their own. Multiple notifications appear one after another, and the countdown pauses while the pointer or keyboard focus is inside. Whether you click × or let it time out, the node keeps its status. A completed task only updates its node.
 
-只有 Agent Map 會取代 Herdr 的任務提醒，原生音效仍依 Herdr 設定播放。其他通知保留操作與完整文字提示。主動把鍵盤焦點移入通知再關閉時，Herdr 0.1.21 需要重新附掛同一個 terminal 檢視才能恢復輸入，捲動位置可能改變。
+For an agent with its own terminal, click **Open session**. For an internal subagent in a shared terminal, click **View details**. Agent Map checks the original target again before opening it. If the target has quit, lost its connection or changed sessions, you stay where you are and see a message.
 
-## 安裝
+Agent Map replaces Herdr's task notifications only while it is the active layout. Herdr's sounds still follow your Herdr settings, and other notifications keep their actions and full text. If you move keyboard focus into a notification and then close it, Herdr 0.1.21 has to reattach the same terminal view before it accepts input again, so the scroll position may change.
 
-已在 macOS 27.3.1、Herdr App 0.1.21、hc 0.1.23 驗證。先安裝 Herdr App，另需 Node.js 22.7 以上執行安裝與測試。圖譜使用 Herdr 內建的 JavaScript 與 GPUI Kit。安裝程式不會安裝或改動用量程式。
+## Install
 
-在專案根目錄執行下列指令。若 Herdr 使用自訂設定目錄，將參數換成對應路徑。
+Verified on macOS 27.3.1 with Herdr App 0.1.21 and hc 0.1.23. Install Herdr App first. You also need Node.js 22.7 or later to run the installer and tests. The graph itself uses Herdr's built-in JavaScript and GPUI Kit. The installer doesn't install or change the usage script.
+
+Run this from the project root. If Herdr uses a custom settings folder, pass that path instead.
 
 ```sh
 node install.mjs "$HOME/.config/herdr-app"
 ```
 
-安裝程式只新增 `mods/agent-map/`、`layouts/agent-map.json` 和 `layouts/agent-map.svg`。任一目標存在就停止，請先備份並移開舊版再安裝。原本的 layout、快捷鍵和 mod 都會保留，安裝後由你選擇何時切換。
+The installer only adds `mods/agent-map/`, `layouts/agent-map.json` and `layouts/agent-map.svg`. If any of them already exists, it stops. Back up the old version and move it away, then install again. Your existing layouts, shortcuts and mods are kept, and you choose when to switch.
 
-如需在其他 layout 中接收 Codex CLI 和 Claude Code 的內部活動，安裝完成後可[分別啟用或移除本機追蹤](docs/tracking.md)。預設不修改兩套工具的 hooks。
+To keep collecting internal activity from Codex CLI and Claude Code while you use other layouts, [enable or remove local tracking for each tool](docs/tracking.md) after installing. By default, the hooks of both tools are left alone.
 
-## 開發驗證
+## Development checks
 
 ```sh
 node --test
 herdr-app check "$PWD/mods/agent-map"
 ```
 
-用量測試只使用示例資料和模擬的用量程式。`herdr-app check` 會略過用量讀取與查詢。可用 `node install.mjs "$(mktemp -d)"` 試裝到空目錄。Herdr App 的設定目錄由 `HERDR_APP_HOME` 指定，單改這個路徑仍可能連到目前的 herdr-core。請在獨立測試環境驗證操作。
+The usage tests use only sample data and a mock usage script. `herdr-app check` skips reading and querying usage. To try the installer in an empty folder, run `node install.mjs "$(mktemp -d)"`. `HERDR_APP_HOME` sets Herdr App's settings folder, but changing it alone may still connect you to your current herdr-core. Test interactions in a separate environment.
 
-背景數位雨由三層不同速度的 PNG 往下捲動，視窗看不見時暫停。數位雨與球面光影的 PNG 均已隨附，開發時可在 macOS 以 `swift tools/Textures.swift` 重新產生。拖曳時，GPUI 會依目前視角重新投影球面字流和分支，並根據工作區即時繪製節點、狀態、標籤與連線。
+The background digital rain is three PNG layers scrolling down at different speeds, paused when the window isn't visible. The PNGs for the rain and the sphere's lighting are included. On macOS you can regenerate them with `swift tools/Textures.swift`. As you drag, GPUI reprojects the glyph streams and branches on the sphere for the current view, and draws nodes, status, labels and connections live from the workspace.
