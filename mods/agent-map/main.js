@@ -1,6 +1,6 @@
 import { View, div } from 'gpui-kit'
 import { closeOverlay, props, settings, window, checking, layoutOptions, nextCommand, run, setAgentOrder, theme } from 'herdr'
-import { back, closeBar, openSession, route, sessionHeader, snapshot, startNavigation } from './navigation.js'
+import { back, closeBar, openSession, route, sessionHeader, snapshot, startNavigation, tapGlobe } from './navigation.js'
 import { AlertBar } from './alert-view.js'
 import { agentToast, toast } from './toast.js'
 import { bar } from './chrome.js'
@@ -26,8 +26,12 @@ export default class AgentMap extends View {
       if (this.overlay) this.stopUsage = this.navigation?.usage.watch(cx, this.overlay)
       if (this.navigation) this.alertBar = new AlertBar(this.navigation, cx)
       if (this.overlay) return
-      if (!checking()) cx.spawn(async () => {
-        for (;;) if (await nextCommand() === 'back') back()
+      if (!checking()) cx.spawn(async cx => {
+        for (;;) {
+          const command = await nextCommand()
+          if (command === 'back') back()
+          else if (command === 'refresh') cx.notify()
+        }
       })
       return
     }
@@ -154,8 +158,9 @@ export default class AgentMap extends View {
       })
       .on_window_mouse_up('left', (event, cx) => {
         if (!controls.drag) return
-        const before = controls.current
+        const { current: before, drag } = controls
         const point = controls.release(local(event))
+        tapGlobe(drag, before.id)
         if (point) return this.enter(point, cx)
         this.select(before, cx)
       })
@@ -233,7 +238,7 @@ export default class AgentMap extends View {
     const width = this.size ? this.size.width / zoom : 1240
     const height = this.size ? this.size.height / zoom : 734
     if (props()?.part === 'bar') {
-      bar(root, map, current, width, sessionHeader(live, this.overlay), this.navigation?.usage.rows, live.tracking)
+      bar(root, map, current, width, sessionHeader(live, this.overlay), this.navigation?.usage.rows, live.tracking, route?.closing)
       if (this.alertBar && (this.overlay || null) === (route?.overlay || null)) {
         return this.alertBar.render(root, live, width, cx)
       }
@@ -241,7 +246,10 @@ export default class AgentMap extends View {
       return root
     }
     setAgentOrder(map.flatMap(space => space.nodes.map(node => node.address).filter(Boolean)))
-    if (route) this.input.views = route.views
+    if (route) {
+      this.input.views = route.views
+      if (route.closing !== current?.id) route.closing = null
+    }
     this.showingWait = current?.nodes.some(n => n.status === 'blocked' && n.since)
     for (const id of this.slots.keys()) {
       if (!map.some(s => s.id === id)) this.slots.delete(id)
@@ -249,9 +257,9 @@ export default class AgentMap extends View {
     const reading = route?.details
     const removed = reading && !map.some(s => s.id === reading.target.space)
     const details = reading && (removed || reading.target.space === current?.id) ? reading : null
-    // Closing a host can also remove its entire workspace. Keep the last
-    // details readable and don't leave input on Herdr's replacement pane.
-    if (removed && this.input.current?.id === reading.target.space) run('agent-map.resume')
+    // Closing the shown workspace moves input to Herdr's replacement pane.
+    // Take it back, and keep any open details readable.
+    if (this.input.current && !map.some(s => s.id === this.input.current.id)) run('agent-map.resume')
     const panel = details ? Math.min(320, Math.max(180, Math.round(width * 0.34))) : 0
     const frame = viewport(width - panel, height)
     if (details) frame.windowWidth = width

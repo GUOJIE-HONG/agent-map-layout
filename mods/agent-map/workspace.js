@@ -1,5 +1,5 @@
 import { div } from 'gpui-kit'
-import { closeOverlay, exec, knownAgents, pickFolder, spaces, theme } from 'herdr'
+import { closeOverlay, exec, knownAgents, pickFolder, run, spaces, theme } from 'herdr'
 import { openSession, route, snapshot } from './navigation.js'
 import { toolKey, tools } from './tools.js'
 
@@ -75,6 +75,29 @@ export class WorkspaceDialog {
     })
   }
 
+  // The dialog asks in place of Herdr's own prompt. The ID was fixed when it
+  // opened, so switching workspaces meanwhile cannot close another one.
+  closeSpace(cx) {
+    if (!spaces().some(s => s.id === this.space)) return cx.notify()
+    try {
+      run('space.close', { id: this.space, confirmed: true })
+    } catch {
+      return this.fail(cx, '無法關閉工作區，請確認所在機器仍在線上。')
+    }
+    closeOverlay(this.overlay)
+  }
+
+  renderClose(root, colors) {
+    const space = snapshot().map.find(s => s.id === this.space)
+    if (!space) return root.child('工作區已不存在。')
+    const working = space.nodes.filter(n => n.status === 'working').length
+    const agents = space.nodes.length + ' 個 agent' + (working ? '（' + working + ' 個執行中）' : '')
+    return root.child(div().truncate().tooltip(space.name).child(space.name))
+      .child(div().text_color(colors.muted)
+        .child('會結束 ' + agents + '和 ' + space.shells.length + ' 個 Terminal，無法復原。'))
+      .child(button('close-space', '關閉工作區', cx => this.closeSpace(cx)).text_color(colors.blocked))
+  }
+
   fail(cx, message) {
     this.busy = false
     this.error = message
@@ -101,8 +124,9 @@ export class WorkspaceDialog {
     if (this.pending) this.enter(cx)
     const colors = theme()
     const root = div().flex().flex_col().gap(9).p(18).bg(colors.popover).text_color(colors.foreground)
-    const titles = { new: '新增工作區', agent: '新增 Agent', terminals: 'Terminal' }
+    const titles = { new: '新增工作區', agent: '新增 Agent', terminals: 'Terminal', close: '關閉工作區' }
     root.child(div().font_bold().text_size(18).child(titles[this.mode]))
+    if (this.mode === 'close') this.renderClose(root, colors)
     if (this.mode === 'new' && !this.busy) root.child(button('folder', '選擇專案資料夾', cx => this.choose(cx)))
     if (this.folder) root.child(div().truncate().text_ellipsis_middle().tooltip(this.folder).text_color(colors.muted).child(this.folder))
     if (this.busy) return root.child('正在啟動…')

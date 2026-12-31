@@ -60,7 +60,7 @@ function trackingDot({ status, tools }) {
     .child(div().size(8).rounded(4).bg(colors[status]))
 }
 
-export function bar(root, map, current, width, active, usage, tracking) {
+export function bar(root, map, current, width, active, usage, tracking, closing) {
   const colors = theme()
   const os = window()
   const left = os?.platform === 'macos' && !os?.fullscreen ? 86 : 26
@@ -107,7 +107,10 @@ export function bar(root, map, current, width, active, usage, tracking) {
     .tooltip(current?.name ?? '沒有工作區').child(current?.name ?? '沒有工作區'))
   if (current && trackWidth >= 280) track.child(div().flex_none().text_size(14).text_color(colors.muted).child((index + 1) + ' / ' + map.length))
   track.child(arrow(1, map[index + 1], small, colors))
-  track.child(workspaceButton('＋', '新增工作區', 'new', null, colors).w(30).text_size(21))
+  const action = current && closing === current.id
+    ? workspaceButton('−', '關閉工作區 · ' + current.name, 'close', current.id, colors).text_color(colors.blocked)
+    : workspaceButton('＋', '新增工作區', 'new', null, colors)
+  track.child(action.w(30).text_size(21))
   return root.child(track)
 }
 

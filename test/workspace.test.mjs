@@ -7,7 +7,10 @@ if (modules.registerHooks) modules.registerHooks({ resolve })
 else modules.register('../test-support/herdr.mjs', import.meta.url)
 const { bar, position } = await import('../mods/agent-map/chrome.js')
 const { WorkspaceDialog } = await import('../mods/agent-map/workspace.js')
-const { startNavigation, snapshot } = await import('../mods/agent-map/navigation.js')
+const navigation = await import('../mods/agent-map/navigation.js')
+const { startNavigation, snapshot, tapGlobe } = navigation
+const { MapInput } = await import('../mods/agent-map/gestures.js')
+const { viewport } = await import('../mods/agent-map/projection.js')
 const cx = { notify() {}, spawn(work) { this.job = work(this) } }
 
 function emptyBar(width) {
@@ -194,4 +197,81 @@ test('啟動命令先完成時，等 Herdr 發布資料後立即只開啟原工�
   host.terminals.push(...published)
   dialog.render(cx)
   assert.equal(host.overlay.layout?.children[1].content.terminal, 't12')
+})
+
+const frame = viewport(1280, 800)
+const center = { x: frame.x, y: frame.y }
+
+// Drive the same press and release that the native mouse events send.
+function tap(from, to = from, points) {
+  const controls = new MapInput()
+  controls.update(snapshot().map, frame)
+  controls.press(from, points)
+  const { drag, current } = controls
+  controls.release(to)
+  tapGlobe(drag, current.id)
+}
+
+function topBar() {
+  const live = snapshot()
+  return bar(div(), live.map, live.map.find(s => s.active), 1440, undefined, [], live.tracking, navigation.route.closing)
+}
+
+test('點一下球體，頂列的＋變成−，再點一次或點球外就恢復', () => {
+  workArea()
+  assert.equal(topBar().button('−'), undefined)
+  for (const away of [center, { x: 5, y: 5 }]) {
+    tap(center)
+    assert.ok(topBar().button('−'))
+    assert.equal(topBar().button('＋'), undefined)
+    assert.equal(host.command.name, 'agent-map.refresh')
+    tap(away)
+    assert.ok(topBar().button('＋'))
+    assert.equal(topBar().button('−'), undefined)
+  }
+})
+
+test('拖曳旋轉或點選節點不會變成−，換到別的工作區時顯示＋', () => {
+  workArea()
+  tap(center, { x: center.x + 60, y: center.y })
+  assert.ok(topBar().button('＋'))
+  tap(center, center, [{ ...center, r: 20, node: { address: 't1' } }])
+  assert.ok(topBar().button('＋'))
+  tap(center)
+  host.spaces[1].active = false
+  host.spaces[0].active = true
+  assert.ok(topBar().button('＋'))
+})
+
+function closeDialog() {
+  workArea()
+  host.terminals.push({ state: 'live', address: 't4', created_ms: 2400, status: 'working',
+    labels: { 'herdr.space': 'project' }, program: { key: 'codex', name: 'Codex', agent: true } })
+  tap(center)
+  topBar().button('−').click()
+  host.command = null
+  return new WorkspaceDialog({ ...host.overlay.props, overlay: 'dialog' })
+}
+
+test('關閉工作區前列出會結束的工作，確認後只關閉按下時的工作區', async () => {
+  const dialog = closeDialog()
+  assert.match(dialog.render().text(), /同名.*1 個 agent（1 個執行中）.*2 個 Terminal/)
+  assert.equal(host.command, null)
+  host.spaces[1].active = false
+  host.spaces[0].active = true
+  await click(dialog.render(), '關閉工作區')
+  assert.deepEqual(host.command, { name: 'space.close', args: { id: 'project', confirmed: true } })
+  assert.equal(host.overlay, null)
+})
+
+test('取消關閉或工作區已不存在時，不關閉任何工作區', async () => {
+  await click(closeDialog().render(), '取消')
+  assert.equal(host.command, null)
+  const dialog = closeDialog()
+  const view = dialog.render()
+  host.spaces.pop()
+  await click(view, '關閉工作區')
+  assert.equal(host.command, null)
+  assert.match(dialog.render().text(), /工作區已不存在/)
+  assert.equal(dialog.render().button('關閉工作區'), undefined)
 })

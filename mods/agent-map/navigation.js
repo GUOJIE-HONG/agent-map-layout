@@ -18,6 +18,7 @@ export function startNavigation(cx) {
   route.feed = new TrackingFeed()
   route.usage = new UsageFeed({ appHome, checking, exec, home, readTextFile, shared, window })
   route.usage.tried = lastAttempt
+  route.closing = null
   route.stopUsage = route.usage.watch(cx)
   return route
 }
@@ -29,6 +30,16 @@ export function snapshot(owner = route) {
   const map = buildMap({ spaces: spaces(), agents: agents(), terminals: live, tracking, now })
   const data = { map, tracking, terminals: live, machines: machines(), now }
   return owner ? owner.observe(data) : data
+}
+
+// A plain click on the globe turns the bar's add button into a close button
+// for that workspace. The next click anywhere on the map turns it back.
+export function tapGlobe({ inside, point, moved }, space) {
+  if (!route || moved) return
+  const closing = inside && !point && route.closing !== space ? space : null
+  if (route.closing === closing) return
+  route.closing = closing
+  run('agent-map.refresh')
 }
 
 function warn(warning) {
@@ -77,6 +88,7 @@ function activate(target, onUnavailable, cx) {
     showMap({ space })
     return false
   }
+  route.closing = null
   // Herdr's { agent: 'focused' } block can silently fall back to another
   // agent. A dialog containing the exact live terminal closes on exit instead.
   dismiss()
