@@ -100,11 +100,9 @@ function globe({ space, x: centre, radius, distance, trails }, slots, controls, 
   return content
 }
 
-export function scene(root, controls, slots, press) {
+export function scene(root, controls, slots, press, rain) {
   const { map, current, frame } = controls
-  const { width, height } = frame
-  const scale = Math.max(width / 1440, height / 900)
-  root.child(asset('rain.png', width / 2, height / 2, scale * 1440, scale * 900))
+  root.children(rain)
   controls.animating = false
   if (!current) {
     return root.flex().items_center().justify_center()

@@ -6,6 +6,7 @@ import { agentToast, toast } from './toast.js'
 import { bar } from './chrome.js'
 import { viewport } from './projection.js'
 import { scene } from './globe.js'
+import { Rain } from './rain.js'
 import { activityDuration } from './tracking.js'
 import { MapInput } from './gestures.js'
 import { WorkspaceDialog } from './workspace.js'
@@ -42,6 +43,7 @@ export default class AgentMap extends View {
     }
     this.slots = new Map()
     this.input = new MapInput()
+    this.rain = new Rain()
     this.keyboard = cx.focus_handle()
     if (!checking()) {
       this.keyboard.focus()
@@ -64,6 +66,7 @@ export default class AgentMap extends View {
 
   async close() {
     this.nextFrame?.cancel()
+    this.rain?.stop()
     this.detailTimer?.cancel()
     this.exitTimer?.cancel()
     this.stopTracking?.()
@@ -127,7 +130,7 @@ export default class AgentMap extends View {
     })
   }
 
-  interact(root, zoom) {
+  interact(root, zoom, cx) {
     const controls = this.input
     const press = (event, cx, points) => {
       if (controls.session || !event.local_position) return
@@ -185,7 +188,8 @@ export default class AgentMap extends View {
         if (event.delta.x) cx.stop_propagation()
       })
     if (controls.drag?.inside) root.cursor_grabbing()
-    return scene(root, controls, this.slots, press)
+    const rain = this.rain.layers(controls.frame, controls.reduced, cx)
+    return scene(root, controls, this.slots, press, rain)
   }
 
   // No further hook is required for a response to age out. The bar and
@@ -223,7 +227,10 @@ export default class AgentMap extends View {
       this.feed = route?.feed
       this.stopTracking = this.feed?.subscribe(cx, () => !route?.session)
     }
-    if (this.input && route?.session) return div()
+    if (this.input && route?.session) {
+      this.rain.stop()
+      return div()
+    }
     const live = snapshot(this.navigation)
     const { map } = live
     this.scheduleExit(map, started, cx)
@@ -280,7 +287,7 @@ export default class AgentMap extends View {
     }
     if (details) {
       const graph = div().absolute().left(0).top(0).w(width - panel).h_full().overflow_hidden()
-      this.interact(graph, zoom)
+      this.interact(graph, zoom, cx)
       root.child(graph)
       root.child(detailsPanel(details, panel, width, height, cx => {
         route?.closeDetails()
@@ -293,7 +300,7 @@ export default class AgentMap extends View {
           if (route?.details && !route.session && window()?.visible) this.requestFrame(cx)
         })
       }
-    } else this.interact(root, zoom)
+    } else this.interact(root, zoom, cx)
     // GPUI transitions cannot scale painted paths. Only drive the visible,
     // moving projection, counting time already spent building this frame.
     if ((this.input.motion?.slide || this.input.animating) && !this.nextFrame && window()?.visible) {

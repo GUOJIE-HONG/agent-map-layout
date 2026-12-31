@@ -16,13 +16,13 @@
 - 執行中是亮綠球，等待處理是醒目的驚嘆號，已完成是青色勾，閒置是暗綠球。缺少狀態時寫「尚無狀態」。新進入需要處理時，在右上角排隊顯示約五秒的通知，滑鼠停留或鍵盤焦點在內時暫停。完成時只更新節點。
 - 點有獨立終端機的節點開啟滿版 session，返回時保留球體角度。共用終端機的子代理先開右側詳情，確認歸屬後才能前往主代理。若目標失效，顯示提示並停止切換。
 - 頂列加號先選資料夾，再選 Codex、Claude Code 或 Terminal。選取球體後，加號改為減號，列出將關閉的代理與終端機數量，確認後才關閉工作區。球下方可新增主代理、開啟普通終端機或接回既有 shell。
-- 讀檔時光點向內聚，修改時向外散，搜尋時展開光圈，執行指令時短暫脈衝。降低動態效果時略過光效與換頁轉場，保留拖轉和選取。內部子代理結束回應後等待 3 秒，沒有新活動再淡出 1.5 秒。明確移除時直接淡出。
+- 讀檔時光點向內聚，修改時向外散，搜尋時展開光圈，執行指令時短暫脈衝。背景數位雨持續落下，視窗看不見時暫停。降低動態效果時停住數位雨，略過光效與換頁轉場，保留拖轉和選取。內部子代理結束回應後等待 3 秒，沒有新活動再淡出 1.5 秒。明確移除時直接淡出。
 
 ## Built from
 
 - 在 `layouts/agent-map.json` 建立不可調整分隔的直向 column，使用 ink 主題、隱藏原生標題列，指定 `agent-map` 處理 toast，加入預設關閉的 `reduce_motion`。選單圖示用 `layouts/agent-map.svg`。第一個 block 是可拖動視窗的 76 px `map-bar`，傳入 `{ "part": "bar" }`，第二個是填滿空間的 `map`。
 - 兩者共用 `mods/agent-map/main.js` 的 GPUI Kit View。用 `props()` 區分頂列、預設圖譜、`part: "workspace"` 對話框與通知。session 頂列帶 overlay。用 `theme()`、`settings()`、`layoutOptions()`、`window()` 取得顯示設定，透過 `nextCommand()` 接收導覽指令。
-- 以 `spaces()`、`machines()`、`agents()`、`terminals()` 和 `focused()` 建圖，按代理身分去重，以 `setAgentOrder()` 同步順序。將節點投影到球面，依深度排列，保留各工作區視角。疊放 rain.png、sphere.png、12 張 strand 紋理和 core、working、blocked、done、idle 等 SVG。
+- 以 `spaces()`、`machines()`、`agents()`、`terminals()` 和 `focused()` 建圖，按代理身分去重，以 `setAgentOrder()` 同步順序。將節點投影到球面，依深度排列，保留各工作區視角。疊放 rain-0 至 rain-2 三層往下捲動的 PNG、sphere.png、12 張 strand 紋理和 core、working、blocked、done、idle 等 SVG。
 - 用 `run()` 呼叫 `app.settings`、`space.select`、`space.close`、`agent.focus`。用 `openOverlay()` 和 `closeOverlay()` 管理對話框，session 綁定核對過的完整 terminal 地址。用 `pickFolder()`、`knownAgents()` 選目標，透過 `exec()` 執行 `herdr-app do`，從 `space.new` 或 `tab.new` 的回傳值確認目標。
 - 用 `shared("layout")` 判斷目前的 layout，透過 `readTextFile()` 讀取追蹤資料與用量快取。macOS 若已有 `mods/dbz-status/usage.py`，可見時用 `/usr/bin/python3` 每五分鐘更新用量。未安裝時只讀快取。其他 mod 均非必要。
 

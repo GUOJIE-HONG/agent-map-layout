@@ -1,9 +1,9 @@
 // Optional macOS asset build from the repository root: swift tools/Textures.swift
-// Only the background rain and radial lighting are static. GPUI draws the
-// foreground strands from their 3D positions with every change of view.
+// Only the radial lighting is static. GPUI slides the background rain and
+// draws the foreground strands from their 3D positions with every change of view.
 import AppKit
 
-var seed = 139
+var seed = 825912159
 func random() -> Double {
     seed = seed * 16807 % 2147483647
     return Double(seed) / 2147483647
@@ -42,23 +42,6 @@ func glyph(_ g: CGContext, _ x: Double, _ y: Double, _ size: Double, _ light: In
     CTLineDraw(line, g)
 }
 
-try draw("rain", 1440, 900) { g in
-    g.setFillColor(color(0x000704))
-    g.fill(CGRect(x: 0, y: 0, width: 1440, height: 900))
-    for x in stride(from: 7.0, to: 1440, by: 14) {
-        var y = 900 + random() * 180
-        while y > 0 {
-            let count = Int(16 + random() * 35), light = 0.16 + random() * 0.48
-            for j in 0..<count {
-                let alpha = light * (0.06 + pow(Double(j) / Double(count), 1.4))
-                glyph(g, x, y, 14, j == count - 1 ? 2 : 0, alpha)
-                y -= 15
-            }
-            y -= random() * 90
-        }
-    }
-}
-
 try draw("sphere", 800, 800) { g in
     let radius = 330.0
     g.translateBy(x: 400, y: 400)
@@ -87,6 +70,28 @@ for variant in 0..<4 {
                     let v = (Double(step * 6 + row) + phases[column]).truncatingRemainder(dividingBy: 18) / 18
                     glyph(g, Double(column * 16 + 8), Double(88 - row * 16), 14, Int(pow(v, 2.2) * 5.05))
                 }
+            }
+        }
+    }
+}
+
+// Each column falls with one of three transparent layers, far to near. The 60
+// rows wrap around, so copies stacked every 900 points join without a seam.
+let columns = stride(from: 7.0, to: 1440, by: 14).map { ($0, Int(random() * 3)) }
+for layer in 0..<3 {
+    try draw("rain-\(layer)", 1440, 900) { g in
+        for (x, own) in columns where own == layer {
+            let start = Int(random() * 60)
+            var row = 0
+            while row < 60 {
+                let count = min(Int(16 + random() * 35), 60 - row)
+                let light = (0.2 + random() * 0.4) * (1 + Double(layer) * 0.35)
+                for j in 0..<count {
+                    let alpha = min(1, light * (0.06 + pow(Double(j) / Double(count), 1.4)))
+                    let y = 900 - Double((start + row + j) % 60) * 15 - 7.5
+                    glyph(g, x, y, 14, j == count - 1 ? 2 + layer / 2 : 0, alpha)
+                }
+                row += count + Int(random() * 7)
             }
         }
     }

@@ -5,7 +5,7 @@ export function resolve(name, context, next) {
 }
 
 export const host = {}
-export const window = () => ({ platform: 'macos' })
+export const window = () => ({ platform: 'macos', visible: host.visible })
 export const theme = () => ({})
 export const run = (name, args) => { host.command = { name, args } }
 export const openOverlay = spec => {
