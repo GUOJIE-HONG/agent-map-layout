@@ -1,5 +1,7 @@
 # Agent Map
 
+![Agent Map](preview.png)
+
 Herdr 的原生球形工作區圖譜。從 layout 選單選取 **Agent Map** 即可開啟，選回原來的 layout 即可離開。每顆球代表一個工作區，球心並列主代理，子代理沿分支展開。滑鼠停在名稱上可查看完整標題、程式、狀態和已知的終端機地址。
 
 點左上角的圖示或「Agent Map」字樣，就能開啟沿用圖譜配色的 Herdr 原生設定。按 Esc 可關閉設定。
